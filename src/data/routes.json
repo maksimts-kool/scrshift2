@@ -1,5 +1,5 @@
 {
-  "scrapedAt": "2026-07-05T18:05:40.645Z",
+  "scrapedAt": "2026-12-03T22:27:00.692Z",
   "source": "https://scr.fandom.com/wiki/List_of_Routes",
   "operators": [
     {
@@ -52,8 +52,35 @@
       "traction": "electric"
     },
     {
+      "name": "Class 93",
+      "class": "Class 93",
+      "variant": null,
+      "operators": [
+        "Stepford Connect"
+      ],
+      "traction": "electric"
+    },
+    {
+      "name": "Class 142",
+      "class": "Class 142",
+      "variant": null,
+      "operators": [
+        "Waterline"
+      ],
+      "traction": "diesel"
+    },
+    {
       "name": "Class 143",
       "class": "Class 143",
+      "variant": null,
+      "operators": [
+        "Waterline"
+      ],
+      "traction": "diesel"
+    },
+    {
+      "name": "Class 144",
+      "class": "Class 144",
       "variant": null,
       "operators": [
         "Waterline"
@@ -166,8 +193,25 @@
       "class": "Class 195",
       "variant": null,
       "operators": [
-        "Stepford Connect",
         "Waterline"
+      ],
+      "traction": "diesel"
+    },
+    {
+      "name": "Class 197 (double)",
+      "class": "Class 197",
+      "variant": "double",
+      "operators": [
+        "Stepford Connect"
+      ],
+      "traction": "diesel"
+    },
+    {
+      "name": "Class 197 (single)",
+      "class": "Class 197",
+      "variant": "single",
+      "operators": [
+        "Stepford Connect"
       ],
       "traction": "diesel"
     },
@@ -226,9 +270,18 @@
       "traction": "electric"
     },
     {
-      "name": "Class 321",
+      "name": "Class 321 (double)",
       "class": "Class 321",
-      "variant": null,
+      "variant": "double",
+      "operators": [
+        "Stepford Connect"
+      ],
+      "traction": "electric"
+    },
+    {
+      "name": "Class 321 (single)",
+      "class": "Class 321",
+      "variant": "single",
       "operators": [
         "Stepford Connect"
       ],
@@ -244,9 +297,18 @@
       "traction": "electric"
     },
     {
-      "name": "Class 331",
+      "name": "Class 331 (double)",
       "class": "Class 331",
-      "variant": null,
+      "variant": "double",
+      "operators": [
+        "Stepford Connect"
+      ],
+      "traction": "electric"
+    },
+    {
+      "name": "Class 331 (single)",
+      "class": "Class 331",
+      "variant": "single",
       "operators": [
         "Stepford Connect"
       ],
@@ -344,9 +406,18 @@
       "traction": "electric"
     },
     {
-      "name": "Class 380",
+      "name": "Class 380 (double)",
       "class": "Class 380",
-      "variant": null,
+      "variant": "double",
+      "operators": [
+        "Stepford Connect"
+      ],
+      "traction": "electric"
+    },
+    {
+      "name": "Class 380 (single)",
+      "class": "Class 380",
+      "variant": "single",
       "operators": [
         "Stepford Connect"
       ],
@@ -636,22 +707,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 68, Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except the Class 68, Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -743,23 +814,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -831,23 +901,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -924,22 +993,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 68, Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except the Class 68, Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -1004,9 +1073,12 @@
         "Class 170",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 197 (double)",
+        "Class 321 (single)",
+        "Class 321 (double)",
+        "Class 331 (single)",
+        "Class 331 (double)",
         "Class 333",
         "Class 350 (single)",
         "Class 350 (double)",
@@ -1014,7 +1086,8 @@
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
+        "Class 380 (double)",
         "Class 385 (single)",
         "Class 385 (double)",
         "Class 387 (single)",
@@ -1024,7 +1097,8 @@
         "Class 700",
         "Class 707",
         "Class 720",
-        "Class 730"
+        "Class 730",
+        "Class 93"
       ]
     },
     {
@@ -1109,23 +1183,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156 and the double variants of the Class 185, Class 350/1, Class 385/1 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156 and the double variants of the Class 185, Class 197/1, Class 321, Class 331/1, Class 350/1, Class 380/1, Class 385/1 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -1178,13 +1251,13 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the Class 156 and the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -1229,13 +1302,13 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the Class 156 and the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -1350,23 +1423,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 3+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -1473,23 +1545,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -1596,19 +1667,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387 & Class 730",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0), Class 331 (double), Class 350/1, Class 380, Class 385, Class 387 & Class 730",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -1668,23 +1734,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -1756,23 +1821,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -1884,23 +1948,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156 and the double variants of the Class 185, Class 350/1, Class 385/1 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156 and the double variants of the Class 185, Class 197/1, Class 321, Class 331/1, Class 350/1, Class 380/1, Class 385/1 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2013,19 +2076,13 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387 & Class 730",
+      "rollingStock": "2+3 Class 68 consists, Class 185, Class 197 (except /0), Class 331/0 (double), Class 350/1, Class 380 (except /1 double), Class 385 (except /1 double), Class 387 & Class 730",
       "allowedTrains": [
         "Class 68",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -2080,24 +2137,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2154,24 +2210,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2233,24 +2288,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2317,24 +2371,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2366,24 +2419,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2451,24 +2503,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2500,24 +2551,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2585,24 +2635,23 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2694,23 +2743,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156 and the double variants of the Class 185, Class 350/1, Class 385/1 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156 and the double variants of the Class 185, Class 197/1, Class 321, Class 331/1, Class 350/1, Class 380/1, Class 385/1 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2793,22 +2841,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 68, Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except the Class 68, Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2870,23 +2918,22 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "All Stepford Connect trains except the Class 156, Class 700 and the double variants of the Class 185, Class 350/1, Class 385 and Class 387",
+      "rollingStock": "All Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156, Class 700 and the double variants of the Class 185, Class 197/1, Class 321, Class 331, Class 350/1, Class 380, Class 385 and Class 387",
       "allowedTrains": [
-        "Class 68",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195",
-        "Class 321",
-        "Class 331",
+        "Class 197 (single)",
+        "Class 321 (single)",
+        "Class 331 (single)",
         "Class 333",
         "Class 350 (single)",
         "Class 357",
         "Class 360",
         "Class 365",
         "Class 377",
-        "Class 380",
+        "Class 380 (single)",
         "Class 385 (single)",
         "Class 387 (single)",
         "Class 444",
@@ -2928,14 +2975,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -3010,14 +3057,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -3057,14 +3104,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -3104,14 +3151,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 156",
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -3228,13 +3275,13 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel Stepford Connect trains except the Class 156 and the double variant of the Class 185",
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93, Class 156 and the double variants of the Class 185 and Class 197/1",
       "allowedTrains": [
         "Class 158",
         "Class 168",
         "Class 170",
         "Class 185 (single)",
-        "Class 195"
+        "Class 197 (single)"
       ]
     },
     {
@@ -3324,20 +3371,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0), Class 321 (double), Class 331 (double), Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 700",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -3389,7 +3430,7 @@
         {
           "name": "Water Newton",
           "fromOrigin": 14,
-          "fromDestination": 14
+          "fromDestination": null
         },
         {
           "name": "Leighton Stepford Road",
@@ -3417,20 +3458,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0), Class 321 (double), Class 331 (double), Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 700",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -3510,11 +3545,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0)",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
-        "Class 185 (double)"
+        "Class 185 (double)",
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -3584,20 +3622,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0), Class 321 (double), Class 331 (double), Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 700",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -3657,20 +3689,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0), Class 321 (double), Class 331 (double), Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 700",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
       ]
     },
     {
@@ -3720,20 +3746,230 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 68, Class 185, Class 350/1, Class 380, Class 385, Class 387,, Class 700 & Class 730",
+      "rollingStock": "Class 68, Class 93, Class 185, Class 197 (except /0), Class 321 (double), Class 331 (double), Class 350/1, Class 380, Class 385, Class 387, Class 700 & Class 730",
       "allowedTrains": [
         "Class 68",
+        "Class 93",
         "Class 185 (single)",
         "Class 185 (double)",
-        "Class 350 (single)",
-        "Class 350 (double)",
-        "Class 380",
-        "Class 385 (single)",
-        "Class 385 (double)",
-        "Class 387 (single)",
-        "Class 387 (double)",
-        "Class 700",
-        "Class 730"
+        "Class 197 (single)",
+        "Class 197 (double)"
+      ]
+    },
+    {
+      "code": "R110",
+      "operator": "Stepford Connect",
+      "origin": "Rayleigh Bay",
+      "destination": "Northshore",
+      "timeMin": 22,
+      "timeMax": 22,
+      "cost": "1,250 pts",
+      "points": 60,
+      "xp": 11,
+      "calls": [
+        {
+          "name": "Rayleigh Bay",
+          "fromOrigin": 0,
+          "fromDestination": 20
+        },
+        {
+          "name": "Carnalea Bridge",
+          "fromOrigin": 2,
+          "fromDestination": 18
+        },
+        {
+          "name": "Aslockby",
+          "fromOrigin": 3,
+          "fromDestination": 16
+        },
+        {
+          "name": "Edgemead",
+          "fromOrigin": 5,
+          "fromDestination": 15
+        },
+        {
+          "name": "Faymere",
+          "fromOrigin": 7,
+          "fromDestination": 13
+        },
+        {
+          "name": "Westercoast",
+          "fromOrigin": 10,
+          "fromDestination": 11
+        },
+        {
+          "name": "Millcastle Racecourse",
+          "fromOrigin": 11,
+          "fromDestination": 9
+        },
+        {
+          "name": "Millcastle",
+          "fromOrigin": 13,
+          "fromDestination": 7
+        },
+        {
+          "name": "Westwyvern",
+          "fromOrigin": 17,
+          "fromDestination": 4
+        },
+        {
+          "name": "Starryloch",
+          "fromOrigin": 20,
+          "fromDestination": 1
+        },
+        {
+          "name": "Northshore",
+          "fromOrigin": 22,
+          "fromDestination": 0
+        }
+      ],
+      "rollingStock": "Class 156",
+      "allowedTrains": [
+        "Class 156"
+      ]
+    },
+    {
+      "code": "R111",
+      "operator": "Stepford Connect",
+      "origin": "Esterfield",
+      "destination": "Leighton City",
+      "timeMin": 8,
+      "timeMax": 8,
+      "cost": "300 pts",
+      "points": 30,
+      "xp": 5,
+      "calls": [
+        {
+          "name": "Esterfield",
+          "fromOrigin": 0,
+          "fromDestination": 6
+        },
+        {
+          "name": "Water Newton",
+          "fromOrigin": 3,
+          "fromDestination": 3
+        },
+        {
+          "name": "Rocket Parade",
+          "fromOrigin": 5,
+          "fromDestination": 2
+        },
+        {
+          "name": "Leighton Stepford Road",
+          "fromOrigin": 6,
+          "fromDestination": 1
+        },
+        {
+          "name": "Leighton City",
+          "fromOrigin": 8,
+          "fromDestination": 0
+        }
+      ],
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185 and Class 197/1",
+      "allowedTrains": [
+        "Class 156",
+        "Class 158",
+        "Class 168",
+        "Class 170",
+        "Class 185 (single)",
+        "Class 197 (single)"
+      ]
+    },
+    {
+      "code": "R112",
+      "operator": "Stepford Connect",
+      "origin": "Esterfield",
+      "destination": "Llyn-by-the-Sea",
+      "timeMin": 33,
+      "timeMax": 33,
+      "cost": "300 pts",
+      "points": 80,
+      "xp": 15,
+      "calls": [
+        {
+          "name": "Esterfield",
+          "fromOrigin": 0,
+          "fromDestination": 28
+        },
+        {
+          "name": "Water Newton",
+          "fromOrigin": 3,
+          "fromDestination": 25
+        },
+        {
+          "name": "Rocket Parade",
+          "fromOrigin": 5,
+          "fromDestination": 24
+        },
+        {
+          "name": "Leighton Stepford Road",
+          "fromOrigin": 6,
+          "fromDestination": 23
+        },
+        {
+          "name": "Leighton City",
+          "fromOrigin": 8,
+          "fromDestination": 22
+        },
+        {
+          "name": "Leighton West",
+          "fromOrigin": 11,
+          "fromDestination": 19
+        },
+        {
+          "name": "Edgemead",
+          "fromOrigin": 13,
+          "fromDestination": 17
+        },
+        {
+          "name": "Faymere",
+          "fromOrigin": 15,
+          "fromDestination": 15
+        },
+        {
+          "name": "Westercoast",
+          "fromOrigin": 18,
+          "fromDestination": 13
+        },
+        {
+          "name": "Millcastle Racecourse",
+          "fromOrigin": 20,
+          "fromDestination": 11
+        },
+        {
+          "name": "Millcastle",
+          "fromOrigin": 22,
+          "fromDestination": 9
+        },
+        {
+          "name": "Westwyvern",
+          "fromOrigin": 25,
+          "fromDestination": 7
+        },
+        {
+          "name": "Starryloch",
+          "fromOrigin": 27,
+          "fromDestination": 5
+        },
+        {
+          "name": "Northshore",
+          "fromOrigin": 29,
+          "fromDestination": 3
+        },
+        {
+          "name": "Llyn-by-the-Sea",
+          "fromOrigin": 33,
+          "fromDestination": 0
+        }
+      ],
+      "rollingStock": "Diesel Stepford Connect trains except 2+6 Class 68 consists, the Class 93 and the double variants of the Class 185 and Class 197/1|spawn_points=Esterfield TMD, Winstree Lane TMD, Faymere Green TMD, Northshore Station Sidings, Laira TMD|price=300 Points|points=75 Points, 2.21 Points per minute|experience=15 Experience, 0.44 Experience per minute|diagram=Placeholder}}'''R112''' is a Stepford Connect route that runs from Esterfield to Llyn-by-the-Sea via Leighton West. The route is ~14.76 miles (~23.7 kilometres) long and takes approximately 33 minutes to complete. This route costs 300 Points. Only diesel trains can run on this route due to the lack of electrification between Water Newton and Esterfield. == Route == {| class=\"wikitable\" style=\"width:100%; border:3px solid #0096EE;border-radius: 0.6rem;overflow:hidden;border-collapse:separate;border-spacing:0;\" ! colspan=\"4\" style=\"font-size:25px;\"|Esterfield <> Llyn-by-the-Sea (R112)",
+      "allowedTrains": [
+        "Class 156",
+        "Class 158",
+        "Class 168",
+        "Class 170",
+        "Class 185 (single)",
+        "Class 197 (single)"
       ]
     },
     {
@@ -5755,12 +5991,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -5822,12 +6060,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -5894,10 +6134,12 @@
       ],
       "rollingStock": "Diesel Waterline trains",
       "allowedTrains": [
-        "Class 195",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
-        "Class 166"
+        "Class 166",
+        "Class 195"
       ]
     },
     {
@@ -5934,12 +6176,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -6006,12 +6250,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -6053,10 +6299,12 @@
       ],
       "rollingStock": "Diesel Waterline trains",
       "allowedTrains": [
-        "Class 195",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
-        "Class 166"
+        "Class 166",
+        "Class 195"
       ]
     },
     {
@@ -6108,12 +6356,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -6175,12 +6425,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -6252,10 +6504,12 @@
       ],
       "rollingStock": "Diesel Waterline trains",
       "allowedTrains": [
-        "Class 195",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
-        "Class 166"
+        "Class 166",
+        "Class 195"
       ]
     },
     {
@@ -6292,12 +6546,14 @@
       ],
       "rollingStock": "All Waterline trains",
       "allowedTrains": [
-        "Class 195",
         "Class 730",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
         "Class 166",
         "Class 171",
+        "Class 195",
         "Class 313",
         "Class 319",
         "Class 323",
@@ -6364,10 +6620,12 @@
       ],
       "rollingStock": "Diesel Waterline trains",
       "allowedTrains": [
-        "Class 195",
+        "Class 142",
         "Class 143",
+        "Class 144",
         "Class 165",
-        "Class 166"
+        "Class 166",
+        "Class 195"
       ]
     },
     {
@@ -7469,12 +7727,12 @@
         {
           "name": "Leighton Stepford Road",
           "fromOrigin": 14,
-          "fromDestination": 11
+          "fromDestination": 12
         },
         {
           "name": "Leighton City",
           "fromOrigin": 16,
-          "fromDestination": 9
+          "fromDestination": 10
         },
         {
           "name": "Westwyvern",
@@ -7538,7 +7796,7 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Diesel & bi-mode Stepford Express trains except the 2+8/9 HST, double Class 180, double Class 221 and double Class 800/2",
+      "rollingStock": "Diesel & bi-mode Stepford Express trains except the 2+8/9 HST and the double variants of the Class 180, Class 221 and Class 800/2",
       "allowedTrains": [
         "Class 180 (single)",
         "Class 800 (single)"
@@ -7581,11 +7839,14 @@
           "fromDestination": 0
         }
       ],
-      "rollingStock": "Class 220 (single), Class 221 (single), Class 800/2 (single)",
+      "rollingStock": "Class 43, Class 180 (single), Class 220 (single), Class 221 (single), Class 800/1, Class 800/2 (single)",
       "allowedTrains": [
+        "Class 43",
+        "Class 180 (single)",
         "Class 220 (single)",
         "Class 221 (single)",
-        "Class 800 (single)"
+        "Class 800 (single)",
+        "Class 800 (double)"
       ]
     },
     {
@@ -7706,6 +7967,142 @@
         "Class 800 (double)",
         "Class 801",
         "Class 91"
+      ]
+    },
+    {
+      "code": "R090",
+      "operator": "Stepford Express",
+      "origin": "Leighton City",
+      "destination": "Llyn-by-the-Sea",
+      "timeMin": 11,
+      "timeMax": 11,
+      "cost": "750 pts",
+      "points": 20,
+      "xp": 3,
+      "calls": [
+        {
+          "name": "Leighton City",
+          "fromOrigin": 0,
+          "fromDestination": 10
+        },
+        {
+          "name": "Edgemead",
+          "fromOrigin": 2,
+          "fromDestination": 8
+        },
+        {
+          "name": "Llyn-by-the-Sea",
+          "fromOrigin": 10,
+          "fromDestination": 0
+        }
+      ],
+      "rollingStock": "All Stepford Express trains",
+      "allowedTrains": [
+        "Class 397",
+        "Class 43",
+        "Class 180 (single)",
+        "Class 180 (double)",
+        "Class 220 (single)",
+        "Class 220 (double)",
+        "Class 221 (single)",
+        "Class 221 (double)",
+        "Class 390",
+        "Class 800 (single)",
+        "Class 800 (double)",
+        "Class 801",
+        "Class 91"
+      ]
+    },
+    {
+      "code": "R091",
+      "operator": "Stepford Express",
+      "origin": "Esterfield",
+      "destination": "Llyn-by-the-Sea",
+      "timeMin": 20,
+      "timeMax": 20,
+      "cost": "750 pts",
+      "points": 35,
+      "xp": 6,
+      "calls": [
+        {
+          "name": "Esterfield",
+          "fromOrigin": 0,
+          "fromDestination": 19
+        },
+        {
+          "name": "Leighton Stepford Road",
+          "fromOrigin": 5,
+          "fromDestination": 14
+        },
+        {
+          "name": "Leighton City",
+          "fromOrigin": 7,
+          "fromDestination": 12
+        },
+        {
+          "name": "Edgemead",
+          "fromOrigin": 9,
+          "fromDestination": 9
+        },
+        {
+          "name": "Northshore",
+          "fromOrigin": 16,
+          "fromDestination": 3
+        },
+        {
+          "name": "Llyn-by-the-Sea",
+          "fromOrigin": 19,
+          "fromDestination": 0
+        }
+      ],
+      "rollingStock": "All short consists of diesel and bi-mode Stepford Express trains|spawn_points=Esterfield TMD (Station), Faymere Green TMD, Laira TMD|price=750 Points|points=35 Points, 1.84 Points per minute|experience=6 Experience, 0.32 Experience per minute|diagram=Placeholder}} '''R091''' is a Stepford Express route that runs from Esterfield to Llyn-by-the-Sea. This route is approximately 13.9 miles (22.36 kilometres) long and takes approximately 19 minutes to complete. This route costs 750 points. Due to the size of the platforms of Esterfield and the unelectrified section between Water Newton and Esterfield, this route is exclusive to 2+4 HST consists and the single variants of the Class 180, Class 220, Class 221 and Class 800/2. ==Route== {| class=\"wikitable\" style=\"width:100%; border:3px solid #FF0080;border-radius: 0.6rem;overflow:hidden;border-collapse:separate;border-spacing:0;\" ! colspan=\"4\" style=\"font-size:25px;\"|Esterfield to Llyn (R091)",
+      "allowedTrains": [
+        "Class 43",
+        "Class 180 (single)",
+        "Class 180 (double)",
+        "Class 800 (single)",
+        "Class 800 (double)"
+      ]
+    },
+    {
+      "code": "R092",
+      "operator": "Stepford Express",
+      "origin": "Stepford Central",
+      "destination": "Esterfield",
+      "timeMin": 15,
+      "timeMax": 15,
+      "cost": "600 pts",
+      "points": 25,
+      "xp": 4,
+      "calls": [
+        {
+          "name": "Stepford Central",
+          "fromOrigin": 0,
+          "fromDestination": 14
+        },
+        {
+          "name": "Morganstown",
+          "fromOrigin": 5,
+          "fromDestination": 9
+        },
+        {
+          "name": "Leighton Stepford Road",
+          "fromOrigin": 9,
+          "fromDestination": 5
+        },
+        {
+          "name": "Esterfield",
+          "fromOrigin": 14,
+          "fromDestination": 0
+        }
+      ],
+      "rollingStock": "All short consists of diesel and bi-mode Stepford Express trains",
+      "allowedTrains": [
+        "Class 43",
+        "Class 180 (single)",
+        "Class 180 (double)",
+        "Class 800 (single)",
+        "Class 800 (double)"
       ]
     }
   ]
