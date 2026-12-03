@@ -115,23 +115,60 @@ portable download — no login, no browser automation, no npm dependencies —
 and the site's Real time banner links the right one for the visitor's OS:
 
 - **Windows** — [SCR-Companion.zip](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion.zip):
-  `node.exe` + the scripts; unzip, double-click **Start Companion.bat**.
+  `node.exe` + the scripts; unzip, double-click **Start Companion.bat**. It
+  runs as a tray icon ([tray.ps1](scripts/realtime/tray.ps1), plain Windows
+  Forms); `Start Companion (console).bat` runs it in a window for
+  troubleshooting.
 - **Linux** — [SCR-Companion-linux.tar.gz](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion-linux.tar.gz):
   the scripts + `start-companion.sh`, which runs on the system's Node.js 18+
-  (`sudo dnf install nodejs` / `sudo apt install nodejs`). Distro Node builds
-  link `libnode` dynamically and don't travel, so none is bundled unless you
-  build with `COMPANION_NODE=/path/to/node` pointing at the official
-  nodejs.org `linux-x64` binary.
+  (`sudo dnf install nodejs` / `sudo apt install nodejs`) as a tray icon
+  ([tray.py](scripts/realtime/tray.py): StatusNotifierItem over D-Bus via
+  python3-gi, so KDE Plasma, Cinnamon, XFCE, GNOME with the AppIndicator
+  extension). With no tray host it opens a terminal window instead. KDE
+  note: the panel needs a **System Tray** widget for the icon to show.
+
+The tray icon is a train on a coloured dot — green = in SCR and live, amber =
+waiting for the game, red = problem (tooltip says what) — click it to open the
+site. Right-click for:
+
+- **SCR companion v2.1.0** — the version (opens its release page)
+- **Status: …** — what it's doing, in words (click for the companion log)
+- **Open shift generator**, **Open companion log**, **Open Roblox log folder**
+- **Check for updates** — becomes **Download update vX…** when a newer
+  release is out; the companion also checks by itself at start and every 6 h
+  and the tray pops a notification (`RT_NO_UPDATE_CHECK=1` turns that off)
+- **Quit companion**
+
+Starting it again replaces a copy that's already running (`POST /api/rt/quit`,
+only accepted from non-browser callers). Distro Node builds link `libnode`
+dynamically and don't travel, so none is bundled unless you build with
+`COMPANION_NODE=/path/to/node` pointing at the official nodejs.org `linux-x64`
+binary.
+
+**Companion log** ([applog.mjs](scripts/realtime/applog.mjs)) — the companion
+writes what it does (log file picked up, status changes, sites connecting,
+update checks, errors) to `%LOCALAPPDATA%\SCR-Companion\companion.log` on
+Windows, `~/.local/state/scr-companion/companion.log` on Linux,
+`~/Library/Logs/SCR-Companion/companion.log` on macOS (`RT_APP_LOG`
+overrides). Each start keeps the previous run as `companion.old.log`.
+
+**Updates** ([updates.mjs](scripts/realtime/updates.mjs)) — the check reads
+the public GitHub releases list and picks the newest non-draft, non-prerelease
+tag `companion-v<version>`, compared with
+[`version.mjs`](scripts/realtime/version.mjs). `/api/rt/status` reports
+`version`, `summary`, `appLog` and `update`; the site shows a notice when the
+companion is outdated, or too old to report a version (before 2.1.0).
 
 `npm run package:companion` builds the one for the OS it runs on (output in
-`dist-companion/`) — the zip on Windows, the tarball on Linux. Upload each as
-a release asset **keeping the file name**; the site links
-`releases/latest/download/<name>`.
+`dist-companion/`) — the zip on Windows, the tarball on Linux. To release:
+bump `COMPANION_VERSION` in `scripts/realtime/version.mjs`, build, and publish
+a GitHub release tagged `companion-v<that version>` with the assets, **keeping
+the file names**; the site links `releases/latest/download/<name>`.
 
 ## Project layout
 
 - [`scripts/scrape.mjs`](scripts/scrape.mjs) — wiki scraper (MediaWiki API, parses the route list + each route's page)
-- [`scripts/realtime/`](scripts/realtime/) — real-time companion (Roblox log tailer + announcement parser + shared API + Vite plugin + standalone server)
+- [`scripts/realtime/`](scripts/realtime/) — real-time companion (Roblox log tailer + announcement parser + shared API + Vite plugin + standalone server + tray front ends)
 - [`src/data/routes.json`](src/data/routes.json) — bundled route snapshot (generated; date shown in the app footer)
 - [`src/lib/generator.ts`](src/lib/generator.ts) — shift-chaining logic
 - [`src/lib/realtime.ts`](src/lib/realtime.ts) — real-time client, picking your train from the log feed, leg matching + estimation

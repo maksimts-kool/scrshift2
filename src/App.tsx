@@ -548,6 +548,39 @@ function DelayControl({
 }
 
 /** Status strip for real-time mode: log phase, waiting/live/off-plan. */
+/** nudges toward a newer companion: a newer release, or one too old to say */
+function CompanionUpdateNote({ st }: { st: RtStatus }) {
+  const download = (
+    <Button color="inherit" size="small" href={companionDownload.url} sx={{ whiteSpace: "nowrap" }}>
+      Download
+    </Button>
+  );
+  if (!st.version) {
+    return (
+      <Alert severity="info" action={download}>
+        Your companion is an older version. The new one sits in the system tray (right-click it
+        to quit) and checks for updates itself. Quit the old one, then unpack and start the new
+        one.
+      </Alert>
+    );
+  }
+  if (st.update?.available && st.update.latest) {
+    return (
+      <Alert
+        severity="info"
+        action={
+          <Button color="inherit" size="small" href={st.update.url} target="_blank" rel="noopener">
+            Get it
+          </Button>
+        }
+      >
+        Companion v{st.update.latest} is out (you have v{st.version}).
+      </Alert>
+    );
+  }
+  return null;
+}
+
 function RtBanner({
   st,
   error,
@@ -1340,6 +1373,7 @@ export default function App() {
               onSimulate={() => onTrackingChange("sim")}
             />
           )}
+          {realtime && rtOffered && rtSt && <CompanionUpdateNote st={rtSt} />}
           {tracking === "sim" && shift && simLegs && (
             <SimBanner shift={shift} legs={simLegs} />
           )}

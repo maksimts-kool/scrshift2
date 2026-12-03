@@ -17,11 +17,29 @@
 //   RT_LOG_DIR       Roblox log folder, when it isn't in the usual place
 //                    (Windows %LOCALAPPDATA%\Roblox\logs, macOS
 //                    ~/Library/Logs/Roblox, Linux Sober's appData/logs)
+//   RT_APP_LOG       where the companion writes its own log (applog.mjs)
+//   RT_NO_UPDATE_CHECK=1  don't ask GitHub for newer companion releases
 //
-// It also ships as a portable zip for non-dev users (npm run package:companion):
-// node.exe + these scripts, started by Start Companion.bat.
+// It also ships as a portable package for non-dev users (npm run
+// package:companion), started from a tray icon (tray.ps1 / tray.py).
 import http from "node:http";
 import { createRtApi } from "./api.mjs";
+import { createAppLog } from "./applog.mjs";
+import { createUpdateChecker } from "./updates.mjs";
+import { COMPANION_VERSION } from "./version.mjs";
+
+const appLog = createAppLog();
+const log = appLog.log;
+log(`SCR real-time companion v${COMPANION_VERSION} (Node ${process.versions.node}, ${process.platform})`);
+
+process.on("uncaughtException", (e) => {
+  log("Crashed:", e);
+  process.exit(1);
+});
+process.on("unhandledRejection", (e) => log("Unhandled error:", e));
+
+const updates = createUpdateChecker({ current: COMPANION_VERSION, log });
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const port = Number(process.env.RT_PORT || 8788);
 const host = process.env.RT_HOST || "127.0.0.1";
@@ -34,7 +52,20 @@ const allowOrigins = process.env.RT_ALLOW_ORIGIN
 const api = createRtApi({
   logDirs: process.env.RT_LOG_DIR ? [process.env.RT_LOG_DIR] : undefined,
   allowOrigins,
+  log,
+  onQuit: () => {
+    log("Quit requested");
+    shutdown();
+  },
+  info: () => ({ version: COMPANION_VERSION, appLog: appLog.file, update: updates.get() }),
+  checkUpdate: () => updates.check(),
 });
+
+function shutdown() {
+  log("Shutting down");
+  server.close();
+  void api.close().finally(() => process.exit(0));
+}
 
 const server = http.createServer((req, res) => {
   void api.handle(req, res).then(
@@ -54,23 +85,29 @@ const server = http.createServer((req, res) => {
 
 server.on("error", (e) => {
   if (e.code === "EADDRINUSE") {
-    console.log(`Port ${port} is already in use — the companion is probably running`);
-    console.log("in another window already. This one can be closed.");
+    log(`Port ${port} is already in use — the companion is probably running`);
+    log("in another window already. This one can be closed.");
   } else {
-    console.log(`Could not start: ${e.message ?? e}`);
+    log(`Could not start: ${e.message ?? e}`);
   }
   process.exitCode = 1;
 });
 
 server.listen(port, host, () => {
-  console.log(`SCR real-time companion listening on http://${host}:${port}`);
+  if (appLog.open()) log(`App log: ${appLog.file}`);
+  log(`Listening on http://${host}:${port}`);
   console.log(`Open the site and switch "Real time" on — it connects by itself.`);
   console.log("It reads the Roblox log on this PC, so play SCR on this PC too.");
   console.log("Keep this window open while you play. Closing it stops real time.");
+  if (!process.env.RT_NO_UPDATE_CHECK) {
+    void updates.check();
+    setInterval(() => void updates.check(), UPDATE_EVERY_MS).unref();
+  }
 });
 
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, () => {
-    void api.close().finally(() => process.exit(0));
+    log(`Got ${sig}`);
+    shutdown();
   });
 }

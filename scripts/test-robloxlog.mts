@@ -12,7 +12,9 @@ import {
   parseOnboard,
   parseStation,
   snapshot,
+  statusSummary,
 } from "./realtime/roblox-log.mjs";
+import { compareVersions, createUpdateChecker, newestCompanionRelease } from "./realtime/updates.mjs";
 import {
   activityFromFeed,
   advanceLiveShift,
@@ -252,6 +254,41 @@ const shift: Shift = {
   // not in SCR at all -> offline
   const feed = { ...feedUpTo(LOG.length), inGame: false };
   eq(activityFromFeed(feed, shift, initialLiveShift(shift)).state, "offline", "offline feed");
+}
+
+{
+  // tray / app-log status line
+  const base = { logFile: "x", logDirs: [], userId: null, inGame: false, lastLineAt: null, error: null };
+  eq(statusSummary({ ...base, phase: "ready", stale: false }), "In SCR - real time is live", "summary ready");
+  eq(
+    statusSummary({ ...base, phase: "waiting", stale: true }),
+    "Waiting for SCR (Roblox isn't running)",
+    "summary stale",
+  );
+}
+
+{
+  // companion update check
+  eq(compareVersions("2.10.0", "2.9.1"), 1, "numeric, not string, compare");
+  eq(compareVersions("2.1", "2.1.0"), 0, "missing parts are 0");
+  eq(compareVersions("1.9.9", "2.0.0"), -1, "older");
+  const releases = [
+    { tag_name: "companion-v3.0.0", draft: false, prerelease: true, html_url: "pre" },
+    { tag_name: "companion-v2.2.0", draft: true, prerelease: false, html_url: "draft" },
+    { tag_name: "v9.0.0", draft: false, prerelease: false, html_url: "site" },
+    { tag_name: "companion-v2.1.1", draft: false, prerelease: false, html_url: "u211" },
+    { tag_name: "companion-v2.0.0", draft: false, prerelease: false, html_url: "u200" },
+  ];
+  eq(newestCompanionRelease(releases)?.version, "2.1.1", "skips drafts, pre-releases, other tags");
+  const fakeFetch = (body: unknown, ok = true) => async () =>
+    ({ ok, status: ok ? 200 : 403, json: async () => body }) as Response;
+  const newer = await createUpdateChecker({ current: "2.1.0", fetchImpl: fakeFetch(releases) }).check();
+  eq(newer.available, true, "update available");
+  eq(newer.url, "u211", "links the newer release");
+  const same = await createUpdateChecker({ current: "2.1.1", fetchImpl: fakeFetch(releases) }).check();
+  eq(same.available, false, "up to date");
+  const fail = await createUpdateChecker({ current: "2.1.1", fetchImpl: fakeFetch(null, false) }).check();
+  eq(fail.error, "GitHub answered 403", "failed check reports why");
 }
 
 if (fails) {

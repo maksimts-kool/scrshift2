@@ -3,6 +3,7 @@
 // deployed frontend instead talks to the standalone companion (server.mjs);
 // both share the same handler (api.mjs).
 import { createRtApi } from "./api.mjs";
+import { COMPANION_VERSION } from "./version.mjs";
 
 export function scrRealtimePlugin() {
   return {
@@ -10,7 +11,8 @@ export function scrRealtimePlugin() {
     apply: "serve",
     configureServer(server) {
       const logDirs = process.env.RT_LOG_DIR ? [process.env.RT_LOG_DIR] : undefined;
-      const api = createRtApi({ logDirs });
+      // version too, so the site doesn't take the dev server for an old companion
+      const api = createRtApi({ logDirs, info: () => ({ version: COMPANION_VERSION }) });
 
       server.middlewares.use((req, res, next) => {
         api.handle(req, res).then((handled) => {

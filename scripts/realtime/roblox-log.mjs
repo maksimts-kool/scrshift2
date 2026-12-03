@@ -392,8 +392,9 @@ export function snapshot(state, { logFile = null, mtimeMs = null, nowMs = Date.n
  * Watches the newest Roblox log in `dirs`, reading appended lines once a
  * second; switches (and starts over) when Roblox opens a newer log.
  */
-export function createLogWatcher({ dirs = defaultLogDirs() } = {}) {
+export function createLogWatcher({ dirs = defaultLogDirs(), log = () => {} } = {}) {
   let state = createLogState();
+  let lastSummary = null; // what was last written to the app log
   let file = null;
   let mtimeMs = null;
   let offset = 0;
@@ -437,6 +438,7 @@ export function createLogWatcher({ dirs = defaultLogDirs() } = {}) {
         lastScan = now;
         const latest = findLatestLog(dirs);
         if (latest && latest.file !== file) {
+          log(`Reading Roblox log ${latest.file}`);
           file = latest.file;
           offset = 0;
           partial = "";
@@ -448,17 +450,36 @@ export function createLogWatcher({ dirs = defaultLogDirs() } = {}) {
     } catch (e) {
       error = e?.message ?? String(e);
     }
+    logChanges();
   }
 
-  return {
+  // one app-log line per change of state, not per tick
+  function logChanges() {
+    const st = watcher.getStatus();
+    const summary = statusSummary(st);
+    if (summary === lastSummary) return;
+    lastSummary = summary;
+    const extra =
+      st.phase === "no-log"
+        ? ` (looked in ${dirs.join(", ")})`
+        : st.phase === "ready" && st.userId
+          ? ` (Roblox user ${st.userId})`
+          : "";
+    log(`Status: ${summary}${extra}`);
+  }
+
+  const watcher = {
     start() {
       if (timer) return;
-      tick();
+      log(`Watching for Roblox logs in ${dirs.join(", ")}`);
       timer = setInterval(tick, 1000);
+      tick();
     },
     stop() {
       if (timer) clearInterval(timer);
+      if (timer) log("Stopped reading the Roblox log");
       timer = null;
+      lastSummary = null;
     },
     getStatus() {
       const running = timer != null;
@@ -485,4 +506,21 @@ export function createLogWatcher({ dirs = defaultLogDirs() } = {}) {
       return snapshot(state, { logFile: file, mtimeMs });
     },
   };
+  return watcher;
+}
+
+/** one-line, human-readable form of a watcher status (tray menu, app log) */
+export function statusSummary(st) {
+  switch (st.phase) {
+    case "ready":
+      return "In SCR - real time is live";
+    case "waiting":
+      return st.stale ? "Waiting for SCR (Roblox isn't running)" : "Waiting for SCR (Roblox is open, not in SCR)";
+    case "no-log":
+      return "No Roblox log found";
+    case "error":
+      return `Can't read the Roblox log: ${st.error ?? "unknown error"}`;
+    default:
+      return "Not reading the Roblox log (switch Real time on in the site)";
+  }
 }

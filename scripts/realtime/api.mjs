@@ -2,11 +2,19 @@
 // dev-server plugin (same origin, `npm run dev`) and the standalone companion
 // server (server.mjs) that a deployed frontend calls cross-origin.
 //
-//   GET  /api/rt/status    -> { phase, logFile, logDirs, userId, inGame, stale, lastLineAt, error }
+//   GET  /api/rt/status    -> { phase, summary, logFile, logDirs, userId, inGame,
+//                               stale, lastLineAt, error } plus, from the
+//                               standalone companion, { version, appLog, update }
 //   POST /api/rt/start     -> start tailing the Roblox log (idempotent)
 //   POST /api/rt/stop      -> stop tailing
 //   GET  /api/rt/feed      -> { status, feed }: every train's journey + the
 //                             station boards near the player (roblox-log.mjs)
+//   POST /api/rt/update-check -> standalone companion only: asks GitHub for a
+//                             newer companion release, then answers like /status
+//   POST /api/rt/quit      -> standalone companion only, and only from a
+//                             non-browser caller (no Origin header): shuts it
+//                             down, so starting the tray again can replace an
+//                             instance that's already running
 //
 // The data source is the Roblox client log on THIS machine (the SCR Hub site
 // it used to scrape shut down in October 2026), so the companion has to run
@@ -23,10 +31,21 @@ const LOCAL_ORIGINS = [
 ];
 const VERCEL_ORIGIN = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i;
 
-import { createLogWatcher, defaultLogDirs } from "./roblox-log.mjs";
+import { createLogWatcher, defaultLogDirs, statusSummary } from "./roblox-log.mjs";
 
-export function createRtApi({ logDirs, allowOrigins } = {}) {
-  const watcher = createLogWatcher({ dirs: logDirs ?? defaultLogDirs() });
+/**
+ * @param info        () => extra /status fields (version, appLog, update)
+ * @param checkUpdate async () => runs an update check (enables /update-check)
+ * @param log         app-log writer (applog.mjs)
+ */
+export function createRtApi({ logDirs, allowOrigins, onQuit, info, checkUpdate, log = () => {} } = {}) {
+  const watcher = createLogWatcher({ dirs: logDirs ?? defaultLogDirs(), log });
+  const seenOrigins = new Set();
+
+  const status = () => {
+    const st = watcher.getStatus();
+    return { ...st, summary: statusSummary(st), ...info?.() };
+  };
 
   const originAllowed = (origin) =>
     LOCAL_ORIGINS.some((re) => re.test(origin)) ||
@@ -47,11 +66,16 @@ export function createRtApi({ logDirs, allowOrigins } = {}) {
       const origin = req.headers.origin;
       if (origin) {
         if (!originAllowed(origin)) {
+          log(`Refused a request from ${origin} (not an allowed site)`);
           json(res, 403, { error: `origin ${origin} not allowed` });
           return true;
         }
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader("Vary", "Origin");
+        if (!seenOrigins.has(origin)) {
+          seenOrigins.add(origin);
+          log(`Site connected from ${origin}`);
+        }
       }
       if (req.method === "OPTIONS") {
         // CORS preflight; Chrome adds a private-network round when a public
@@ -72,19 +96,26 @@ export function createRtApi({ logDirs, allowOrigins } = {}) {
 
       try {
         if (url.pathname === "/api/rt/status" && req.method === "GET") {
-          json(res, 200, watcher.getStatus());
+          json(res, 200, status());
         } else if (url.pathname === "/api/rt/start" && req.method === "POST") {
           watcher.start();
-          json(res, 200, watcher.getStatus());
+          json(res, 200, status());
         } else if (url.pathname === "/api/rt/stop" && req.method === "POST") {
           watcher.stop();
-          json(res, 200, watcher.getStatus());
+          json(res, 200, status());
         } else if (url.pathname === "/api/rt/feed" && req.method === "GET") {
-          json(res, 200, { status: watcher.getStatus(), feed: watcher.getFeed() });
+          json(res, 200, { status: status(), feed: watcher.getFeed() });
+        } else if (url.pathname === "/api/rt/update-check" && req.method === "POST" && checkUpdate) {
+          await checkUpdate();
+          json(res, 200, status());
+        } else if (url.pathname === "/api/rt/quit" && req.method === "POST" && onQuit && !origin) {
+          json(res, 200, { ok: true });
+          onQuit();
         } else {
           json(res, 404, { error: "unknown /api/rt endpoint" });
         }
       } catch (e) {
+        log(`Request ${req.method} ${url.pathname} failed:`, e);
         json(res, 500, { error: e?.message ?? String(e) });
       }
       return true;

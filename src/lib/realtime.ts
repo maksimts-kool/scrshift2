@@ -32,6 +32,25 @@ export interface RtStatus {
   stale: boolean;
   lastLineAt: string | null;
   error: string | null;
+  /** one-line status, as the tray shows it */
+  summary?: string;
+  /** companion version; companions before v2.1.0 don't report one */
+  version?: string;
+  /** the companion's own log file */
+  appLog?: string | null;
+  /** last check for a newer companion release (standalone companion only) */
+  update?: RtUpdate;
+}
+
+export interface RtUpdate {
+  current: string;
+  latest: string | null;
+  available: boolean;
+  /** release page to download from */
+  url: string;
+  checkedAt: string | null;
+  checking: boolean;
+  error: string | null;
 }
 
 export type LogEventKind = "approaching" | "at" | "departed";
