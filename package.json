@@ -9,11 +9,12 @@
     "package:companion": "node scripts/package-companion.mjs",
     "build": "tsc -b && vite build",
     "scrape": "node scripts/scrape.mjs",
-    "test": "node scripts/test-generator.mts && node scripts/test-realtime.mts && node scripts/test-simulate.mts",
+    "test": "node scripts/test-generator.mts && node scripts/test-realtime.mts && node scripts/test-robloxlog.mts && node scripts/test-simulate.mts",
     "test:rt": "node scripts/test-realtime.mts",
     "test:sim": "node scripts/test-simulate.mts",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:log": "node scripts/test-robloxlog.mts"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -29,7 +30,6 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "oxlint": "^1.71.0",
-    "playwright": "^1.61.1",
     "typescript": "~6.0.2",
     "vite": "^8.1.1"
   }

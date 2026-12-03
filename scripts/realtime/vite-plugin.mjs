@@ -2,7 +2,6 @@
 // the dev server itself, so `npm run dev` needs no separate process. A
 // deployed frontend instead talks to the standalone companion (server.mjs);
 // both share the same handler (api.mjs).
-import path from "node:path";
 import { createRtApi } from "./api.mjs";
 
 export function scrRealtimePlugin() {
@@ -10,9 +9,8 @@ export function scrRealtimePlugin() {
     name: "scr-realtime",
     apply: "serve",
     configureServer(server) {
-      const api = createRtApi({
-        profileDir: path.resolve(server.config.root, ".scr-session"),
-      });
+      const logDirs = process.env.RT_LOG_DIR ? [process.env.RT_LOG_DIR] : undefined;
+      const api = createRtApi({ logDirs });
 
       server.middlewares.use((req, res, next) => {
         api.handle(req, res).then((handled) => {

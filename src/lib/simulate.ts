@@ -9,7 +9,7 @@ import {
 
 /**
  * Simulate mode: replays a generated shift against the real clock with no
- * companion app — for players not on Windows, or when the SCR Hub is down.
+ * companion app — on a phone, or a device other than the one playing.
  * Nothing is read from the game, so upcoming times stay grey.
  *
  * Each call's time is treated as a *departure*: the train runs the last stretch

@@ -10,12 +10,13 @@ Built with React + Vite + TypeScript + Material UI.
 | --- | --- |
 | `npm run dev` | Start the app at http://localhost:5173 (includes the real-time companion) |
 | `npm run rt` | Standalone real-time companion for the deployed site (see below) |
-| `npm run package:companion` | Build the portable companion zip for non-dev users |
+| `npm run package:companion` | Build the portable companion for non-dev users (Windows zip or Linux tarball, for the OS it runs on) |
 | `npm run build` | Type-check and build for production (`dist/`) |
 | `npm run scrape` | Refresh `src/data/routes.json` from the wiki (run after game updates) |
 | `npm test` | Simulate 1000 shifts + unit-test the real-time and simulate logic |
 | `npm run test:rt` | Just the real-time matching/estimation tests |
 | `npm run test:sim` | Just the simulate-mode clock/delay tests |
+| `npm run test:log` | Just the Roblox-log parser + train-picking tests |
 
 ## How shifts work
 
@@ -29,8 +30,8 @@ Built with React + Vite + TypeScript + Material UI.
 
 ## Simulate mode
 
-For anyone who can't run the real-time companion — not on Windows, or the Hub
-is down — the **Simulate** mode replays the generated shift against the real
+For anyone who can't run the real-time companion — on a phone or another
+device than the one playing — the **Simulate** mode replays the generated shift against the real
 clock from the chosen start time, reading nothing from the game. A station
 shows as *arrived* during its scheduled minute and turns *passed* once that
 minute is over. Colours mirror real time except green: passed is blue,
@@ -44,30 +45,59 @@ as the planner's Start field.
 
 ## Real-time mode
 
-The **Real time** switch follows your actual driving on the official
-[SCR Hub site](https://stepfordcountyrailway.co.uk) and overlays it on the
-generated shift: pending legs show chained estimates, and when you grab the
-planned route in-game the leg goes **live** — platforms, delays and dispatchers
-straight from the site (green = calls still to come, orange = running late,
-blue = already passed) — then freezes as done at the terminus, one leg after
-the next. Driving something other than the planned leg
-raises an *off-plan* warning while the plan keeps its estimates (strict
-matching by route code + direction). All real-time clocks are UK time, because
-that's what SCR runs on.
+The **Real time** switch follows your actual driving and overlays it on the
+generated shift: pending legs show chained estimates, and when you take the
+planned service in-game the leg goes **live** — platforms, scheduled times and
+delays (green = calls still to come, orange = running late, blue = already
+passed) — then freezes as done at the terminus, one leg after the next. All
+real-time clocks are UK time, because that's what SCR runs on.
 
-How it works: the Hub site sits behind Roblox OAuth and its activity pages are
-Blazor WebAssembly (no scrapeable HTML, live data arrives over SignalR), so a
-**companion** process ([scripts/realtime/](scripts/realtime/)) keeps a real
-Chrome (Playwright, persistent profile in `.scr-session/`, gitignored) logged
-in and reads the rendered page DOM of `/Players/{id}/CurrentActivity` for the
-logged-in account (auto-detected via Roblox whoami). First use opens a Chrome
-window for a one-time Roblox login; afterwards the SCR session is re-established
-silently (the site's cookie is session-scoped, but the saved Roblox session
-lets the OAuth redirect be clicked through headlessly). The **Change account**
-button on the connected banner wipes the saved login and reopens that Chrome
-window, so someone else can sign in and be tracked instead.
+How it works: the official SCR Hub site that this used to read shut down in
+October 2026. What's left is the game itself — SCR's client scripts print
+every announcement they play to the output log, and Roblox mirrors that log to
+disk:
 
-The companion runs in two ways, sharing the same API ([scripts/realtime/api.mjs](scripts/realtime/api.mjs)):
+```
+[FLog::CreatorOutput] Playing station announcement on Beechley: Platform3/ForThe/Number21/Number10/MetroTo/Stepford Bay/./CallingAt/,/Cadoxton/,/And/Stepford Bay/./3Car
+[FLog::CreatorOutput] Playing onboard announcement on {718996f4-…}: ThisIs/Beechley/./TrainFor/Stepford Bay/./NextStation/Cadoxton
+[FLog::CreatorOutput] Playing onboard announcement on {718996f4-…}: TrainToM/Stepford Bay/./CallingAt/Cadoxton/,/And/Stepford Bay/./NextStation/Cadoxton
+[FLog::CreatorOutput] Playing onboard announcement on {718996f4-…}: Approaching/Cadoxton/./MindTheGap
+```
+
+A **companion** process ([scripts/realtime/roblox-log.mjs](scripts/realtime/roblox-log.mjs))
+tails the newest log and folds it into:
+
+- **journeys** — onboard announcements arrive for *every* train in the server,
+  keyed by a stable per-train id. "This is X" = standing at X, "Approaching X"
+  = arriving, "This train is for D…" (`TrainTo…`) = just departed; a new
+  destination or a reversal at the terminus starts a new journey.
+- **station boards** — platform announcements, which only play for stations
+  near the local player: platform, scheduled time ("Number21/Number10" =
+  21:10), destination, alterations and cancellations.
+
+The log never says which train is yours, so the app picks it
+([src/lib/realtime.ts](src/lib/realtime.ts), `activityFromFeed`): the journey
+whose announced destination is the planned leg's terminus and whose stops are
+the leg's calling points in order, preferring one that starts at the leg's
+origin and one with station boards playing around you. Once a leg is live it
+stays locked to that train, and when the same train reverses onto the next
+planned leg it carries straight on. Scheduled times come from the boards (the
+origin's board plus the wiki offsets, a stop's own board wins), so delays are
+measured against SCR's own timetable. Things the log doesn't carry — headcode,
+unit, speed, dispatcher, the train class — aren't shown, and driving something
+off-plan just leaves the plan waiting (it can't be told apart from other
+players' trains).
+
+Where the log lives (found automatically; `RT_LOG_DIR` overrides):
+
+| Platform | Roblox log folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Roblox\logs` |
+| Linux ([Sober](https://sober.vinegarhq.org)) | `~/.var/app/org.vinegarhq.Sober/data/sober/appData/logs` |
+| macOS | `~/Library/Logs/Roblox` |
+
+The companion has to run **on the PC where you play**, and runs in two ways,
+sharing the same API ([scripts/realtime/api.mjs](scripts/realtime/api.mjs)):
 
 - **`npm run dev`** mounts it on the Vite dev server itself (`/api/rt/*`, same
   origin, zero setup).
@@ -75,38 +105,38 @@ The companion runs in two ways, sharing the same API ([scripts/realtime/api.mjs]
   **deployed site** (Vercel). Flip the Real time switch on the site and it
   finds the local companion by itself (first time, Chrome may ask permission
   for the page to reach local devices — allow it). The companion binds to
-  loopback only, so nothing is exposed to the network, and every player runs
-  it with **their own** Roblox login on their own PC — the site being public
-  costs you nothing. Cross-origin calls are only accepted from localhost and
-  `*.vercel.app` (override with `RT_ALLOW_ORIGIN=https://your.domain`, e.g.
-  when the site moves to a custom domain).
+  loopback only, so nothing is exposed to the network. Cross-origin calls are
+  only accepted from localhost and `*.vercel.app` (override with
+  `RT_ALLOW_ORIGIN=https://your.domain`, e.g. when the site moves to a custom
+  domain).
 
 **For players (no dev tools):** the same standalone companion ships as a
-portable zip — [SCR-Companion.zip](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion.zip)
-(Windows) — with `node.exe`, the realtime scripts and Playwright inside.
-Download, unzip anywhere, double-click **Start Companion.bat**; the site's
-Real time banner links to it. It uses installed Chrome, or falls back to
-Edge (preinstalled on Windows), and keeps its profile in
-`%LOCALAPPDATA%\scrshift2-companion` (`RT_PROFILE` overrides). Rebuild it
-with `npm run package:companion` (output in `dist-companion/`) and upload it
-as a release asset **keeping the file name** — the site links
-`releases/latest/download/SCR-Companion.zip`.
+portable download — no login, no browser automation, no npm dependencies —
+and the site's Real time banner links the right one for the visitor's OS:
 
-To host the companion somewhere else entirely (a home server, Docker box, VPS
-— anywhere Chrome can run), start it there with `RT_HOST=0.0.0.0` (plus
-`RT_ALLOW_ORIGIN`) and build the frontend with
-`VITE_RT_API_BASE=https://your-companion.example`. Note the first login needs
-a visible Chrome window on that machine.
+- **Windows** — [SCR-Companion.zip](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion.zip):
+  `node.exe` + the scripts; unzip, double-click **Start Companion.bat**.
+- **Linux** — [SCR-Companion-linux.tar.gz](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion-linux.tar.gz):
+  the scripts + `start-companion.sh`, which runs on the system's Node.js 18+
+  (`sudo dnf install nodejs` / `sudo apt install nodejs`). Distro Node builds
+  link `libnode` dynamically and don't travel, so none is bundled unless you
+  build with `COMPANION_NODE=/path/to/node` pointing at the official
+  nodejs.org `linux-x64` binary.
+
+`npm run package:companion` builds the one for the OS it runs on (output in
+`dist-companion/`) — the zip on Windows, the tarball on Linux. Upload each as
+a release asset **keeping the file name**; the site links
+`releases/latest/download/<name>`.
 
 ## Project layout
 
 - [`scripts/scrape.mjs`](scripts/scrape.mjs) — wiki scraper (MediaWiki API, parses the route list + each route's page)
-- [`scripts/realtime/`](scripts/realtime/) — real-time companion (Playwright SCR session + CurrentActivity DOM parser + shared API + Vite plugin + standalone server)
+- [`scripts/realtime/`](scripts/realtime/) — real-time companion (Roblox log tailer + announcement parser + shared API + Vite plugin + standalone server)
 - [`src/data/routes.json`](src/data/routes.json) — bundled route snapshot (generated; date shown in the app footer)
 - [`src/lib/generator.ts`](src/lib/generator.ts) — shift-chaining logic
-- [`src/lib/realtime.ts`](src/lib/realtime.ts) — real-time client, leg matching + estimation
+- [`src/lib/realtime.ts`](src/lib/realtime.ts) — real-time client, picking your train from the log feed, leg matching + estimation
 - [`src/lib/simulate.ts`](src/lib/simulate.ts) — simulate-mode clock states + event-sourced delay
 - [`src/App.tsx`](src/App.tsx) — the whole UI
-- [`scripts/test-generator.mts`](scripts/test-generator.mts), [`scripts/test-realtime.mts`](scripts/test-realtime.mts), [`scripts/test-simulate.mts`](scripts/test-simulate.mts) — tests
+- [`scripts/test-generator.mts`](scripts/test-generator.mts), [`scripts/test-realtime.mts`](scripts/test-realtime.mts), [`scripts/test-robloxlog.mts`](scripts/test-robloxlog.mts), [`scripts/test-simulate.mts`](scripts/test-simulate.mts) — tests
 
 Not affiliated with SCR or Roblox.

@@ -130,16 +130,10 @@ function mkService(
 const driving = (service: SiteService): Activity => ({
   state: "driving",
   service,
-  player: "MaksimTs",
-  ukClock: "12:00:00",
-  playerId: 1,
   capturedAt: "",
 });
 const offline: Activity = {
   state: "offline",
-  player: null,
-  ukClock: "12:00:00",
-  playerId: 1,
   capturedAt: "",
 };
 

@@ -1,47 +1,98 @@
-import type { Shift, Train } from "../types";
+import type { Shift, ShiftLeg, Train } from "../types";
 
 /**
- * Client + pure logic for real-time mode. The dev server hosts a companion
- * (scripts/realtime/) that keeps a Chrome session logged into the SCR Hub
- * site and reads the tracked player's CurrentActivity page. This module talks
- * to it and folds the live data into a generated shift, one leg at a time.
+ * Client + pure logic for real-time mode. A companion (scripts/realtime/)
+ * running on the player's PC tails the Roblox client log, where SCR prints
+ * every train announcement it plays, and serves it as a feed of per-train
+ * journeys plus the station boards near the player. (It used to scrape the
+ * SCR Hub site, which shut down in October 2026.) The log never says which
+ * train is the player's, so this module picks it by matching the planned
+ * leg — destination, calling points, and the "near you" station boards — and
+ * folds it into the generated shift, one leg at a time.
  *
- * All clock arithmetic here is in UK time (the SCR site's timezone): live
- * times arrive as site strings, and estimates are anchored to UK "now" so the
- * two never disagree.
+ * All clock arithmetic here is in UK time (SCR's timezone): log timestamps
+ * are converted to Europe/London, and estimates are anchored to UK "now" so
+ * the two never disagree.
  */
 
 // ---------- companion API types ----------
 
-export interface RtUser {
-  id: number;
-  name: string;
-  displayName: string;
-}
-
-export type RtPhase =
-  | "stopped"
-  | "launching"
-  | "authorizing"
-  | "need-login"
-  | "booting"
-  | "ready"
-  | "error";
+export type RtPhase = "stopped" | "no-log" | "waiting" | "ready" | "error";
 
 export interface RtStatus {
   phase: RtPhase;
-  user: RtUser | null;
-  trackedId: number | null;
-  headed: boolean;
+  /** Roblox log being tailed, null until one is found */
+  logFile: string | null;
+  /** folders searched for logs (shown when none is found) */
+  logDirs: string[];
+  /** Roblox user id of whoever is signed in to the game client */
+  userId: number | null;
+  inGame: boolean;
+  /** log untouched for minutes — Roblox is probably closed */
+  stale: boolean;
+  lastLineAt: string | null;
   error: string | null;
+}
+
+export type LogEventKind = "approaching" | "at" | "departed";
+
+/** one announcement-derived fact about a train, ISO UTC time */
+export interface LogTrainEvent {
+  at: string;
+  kind: LogEventKind;
+  station: string | null;
+}
+
+/** one train's run towards one destination (split on reversal/new destination) */
+export interface LogJourney {
+  id: string;
+  trainId: string;
+  destination: string | null;
+  /** operator letter from "TrainTo<letter>" (M = Metro, C = Connect, …) */
+  operator: string | null;
+  callingAt: string[] | null;
+  nextStation: string | null;
+  terminus: string | null;
+  events: LogTrainEvent[];
+  firstAt: string;
+  lastAt: string;
+}
+
+/** a platform announcement — only played for stations near the player */
+export interface LogBoard {
+  at: string;
+  station: string;
+  kind: "departure" | "alteration" | "cancelled" | "delayed" | "passing" | "terminating" | "other";
+  platform: string | null;
+  /** scheduled departure "HH:MM" (UK) */
+  time: string | null;
+  operator: string | null;
+  destination: string | null;
+  via: string | null;
+  callingAt: string[];
+  cars: number | null;
+  reason: string | null;
+  raw: string;
+}
+
+export interface LogFeed {
+  logFile: string | null;
+  inGame: boolean;
+  stale: boolean;
+  placeId: number | null;
+  userId: number | null;
+  lastLineAt: string | null;
+  capturedAt: string;
+  trains: LogJourney[];
+  boards: LogBoard[];
 }
 
 export interface SiteCall {
   station: string;
   platform: string | null;
-  /** planned "HH:MM" (struck through on the site when running late) */
+  /** planned "HH:MM" */
   scheduled: string | null;
-  /** site's live estimate "HH:MM" when delayed */
+  /** live estimate "HH:MM" when running late */
   estimated: string | null;
   arrived: string | null; // "HH:MM:SS"
   departed: string | null;
@@ -52,6 +103,8 @@ export interface SiteCall {
 }
 
 export interface SiteService {
+  /** log journey this service was built from (stable across polls) */
+  trainId?: string | null;
   headcode: string | null;
   operator: string | null;
   routeCode: string | null;
@@ -68,9 +121,6 @@ export interface SiteService {
 }
 
 export type Activity = {
-  player: string | null;
-  ukClock: string | null;
-  playerId: number;
   capturedAt: string;
 } & (
   | { state: "offline" | "unknown" }
@@ -84,7 +134,7 @@ export type Activity = {
  * Where the companion lives. Same origin under `npm run dev` (Vite plugin);
  * on a static deploy (Vercel) it's the standalone local server (`npm run rt`)
  * on the player's own PC, probed on localhost. VITE_RT_API_BASE (build time)
- * adds a remotely hosted companion to the front of the probe list.
+ * adds another companion address to the front of the probe list.
  */
 const RT_LOCAL_PORT = 8788;
 // optional chain: the test runner imports this file in plain Node, no Vite env
@@ -145,23 +195,11 @@ export async function rtStop(): Promise<void> {
   await rtFetch("/stop", { method: "POST" });
 }
 
-/**
- * Log the companion out (Roblox + SCR cookies wiped) and reopen Chrome for a
- * fresh sign-in; whoever logs in next becomes the tracked account.
- */
-export async function rtChangeAccount(): Promise<void> {
-  const res = await rtFetch("/change-account", { method: "POST" });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? `change-account ${res.status}`);
-  }
-}
-
-export async function rtActivity(): Promise<Activity> {
-  const res = await rtFetch("/activity");
+export async function rtFeed(): Promise<LogFeed> {
+  const res = await rtFetch("/feed");
   const body = await res.json();
-  if (!res.ok) throw new Error(body?.error ?? `activity ${res.status}`);
-  return body.activity;
+  if (!res.ok) throw new Error(body?.error ?? `feed ${res.status}`);
+  return body.feed;
 }
 
 // ---------- UK clock helpers ----------
@@ -225,7 +263,7 @@ const norm = (s: string | null | undefined) =>
   (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 function serviceKey(s: SiteService): string {
-  return `${s.routeCode}|${norm(s.origin)}|${norm(s.destination)}`;
+  return s.trainId ?? `${s.routeCode}|${norm(s.origin)}|${norm(s.destination)}`;
 }
 
 function matchesLeg(s: SiteService, shift: Shift, i: number): boolean {
@@ -240,7 +278,7 @@ function matchesLeg(s: SiteService, shift: Shift, i: number): boolean {
 /** the terminus has been reached (arrived at the final call) */
 function serviceFinished(s: SiteService): boolean {
   const last = s.calls[s.calls.length - 1];
-  return !!last && (!!last.arrived || last.state !== "future");
+  return !!last?.arrived;
 }
 
 /**
@@ -342,6 +380,316 @@ export function matchRosterTrain(siteTrain: string | null, roster: Train[]): str
       return sameClass.find((t) => t.variant === "single")?.name ?? null;
   }
   return null;
+}
+
+// ---------- picking the player's train out of the log feed ----------
+
+const ukClockFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/** ISO timestamp -> UK wall clock "HH:MM:SS" */
+export function ukClockOf(iso: string): string {
+  return ukClockFmt.format(new Date(iso));
+}
+
+/** "HH:MM[:SS]" -> fractional minutes since midnight (seconds kept) */
+function ukMinutesExact(t: string): number {
+  const [h, m, sec = 0] = t.split(":").map(Number);
+  return h * 60 + m + sec / 60;
+}
+
+/** wiki and game names mostly agree; fall back to containment ("Airport Terminal 2" ~ "Terminal 2") */
+function sameStation(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = norm(a);
+  const y = norm(b);
+  return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
+}
+
+function stopIndex(leg: ShiftLeg, station: string | null): number {
+  if (!station) return -1;
+  const n = norm(station);
+  const exact = leg.calls.findIndex((c) => norm(c.name) === n);
+  return exact >= 0 ? exact : leg.calls.findIndex((c) => sameStation(c.name, station));
+}
+
+/** some station announcement "near you" at one of this journey's stops, around the same time */
+function nearPlayer(j: LogJourney, boards: LogBoard[]): boolean {
+  return j.events.some(
+    (e) =>
+      e.station &&
+      boards.some(
+        (b) =>
+          sameStation(b.station, e.station) &&
+          Math.abs(Date.parse(b.at) - Date.parse(e.at)) <= 5 * 60_000,
+      ),
+  );
+}
+
+/**
+ * How well a journey fits a planned leg; 0 = it can't be this leg. Needs an
+ * announced destination equal to the leg's terminus — trains far from the
+ * player only ever log "Approaching …", while the destination calls ("This
+ * is …, this train is for …" / "This train is for …") only show up for
+ * trains near the player, so this alone rules out most strangers — and the
+ * stops it has announced to be the leg's calling points in order (one name
+ * mismatch is tolerated, in case wiki and game spell a station differently).
+ * Bonuses for starting at the leg's origin and for station boards near the
+ * player — the tie-breaker when two players run the same route at once.
+ */
+export function journeyFitsLeg(j: LogJourney, leg: ShiftLeg, boards: LogBoard[] = []): number {
+  if (!j.destination || !sameStation(j.destination, leg.to)) return 0;
+  if (j.terminus && !sameStation(j.terminus, leg.to)) return 0;
+
+  const seen = new Set<number>();
+  let unmatched = 0;
+  let last = -1;
+  for (const e of j.events) {
+    if (!e.station) continue;
+    const i = stopIndex(leg, e.station);
+    if (i < 0) {
+      unmatched++;
+      continue;
+    }
+    // "departed" names the stop it left, which can trail an early approach
+    if (e.kind !== "departed") {
+      if (i < last) return 0;
+      last = i;
+    }
+    seen.add(i);
+  }
+  for (const name of [j.nextStation, ...(j.callingAt ?? [])]) {
+    if (name && stopIndex(leg, name) < 0) unmatched++;
+  }
+  const matched = seen.size;
+  if (unmatched > 1 || (unmatched === 1 && matched === 0)) return 0;
+  return (
+    4 +
+    matched +
+    (seen.has(0) ? 2 : 0) +
+    (nearPlayer(j, boards) ? 3 : 0)
+  );
+}
+
+/**
+ * The board line for this service at a station, nearest in time to `ref`.
+ * Cancellations are skipped: SCR announces timetable slots nobody took as
+ * cancelled ("…has been cancelled, due to traincrew unavailable"), and a
+ * service the player is actually driving is by definition running — those
+ * lines belong to neighbouring slots to the same destination.
+ */
+const SERVICE_BOARDS: ReadonlySet<LogBoard["kind"]> = new Set(["departure", "alteration", "delayed"]);
+
+function boardFor(
+  boards: LogBoard[],
+  station: string,
+  dest: string,
+  refMs: number,
+): LogBoard | null {
+  let best: LogBoard | null = null;
+  let bestGap = Infinity;
+  for (const b of boards) {
+    if (!SERVICE_BOARDS.has(b.kind)) continue;
+    if (!sameStation(b.station, station) || !sameStation(b.destination, dest)) continue;
+    const gap = Math.abs(Date.parse(b.at) - refMs);
+    if (gap > 30 * 60_000) continue;
+    if (gap < bestGap || (gap === bestGap && b.kind === "alteration")) {
+      best = b;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/**
+ * Turn a log journey into the SiteService shape the timeline renders, laid
+ * over the planned leg's calling points. Arrival = the "This is …" call
+ * (doors open), else the "Approaching …" call; departure = the "This train
+ * is for …" call made after leaving. Scheduled times come from the station
+ * boards (origin board + the leg's offsets, a stop's own board wins); with
+ * no board heard they're anchored on the first real time instead.
+ */
+export function serviceFromJourney(
+  leg: ShiftLeg,
+  j: LogJourney,
+  boards: LogBoard[] = [],
+): SiteService {
+  const n = leg.calls.length;
+  const at: (string | null)[] = new Array(n).fill(null);
+  const appr: (string | null)[] = new Array(n).fill(null);
+  const dep: (string | null)[] = new Array(n).fill(null);
+  let lastEv: LogTrainEvent | null = null;
+  for (const e of j.events) {
+    const i = stopIndex(leg, e.station);
+    if (i < 0) continue;
+    lastEv = e;
+    if (e.kind === "at") at[i] ??= e.at;
+    else if (e.kind === "approaching") appr[i] ??= e.at;
+    else dep[i] = e.at;
+  }
+
+  // where the train is: furthest stop it stood at or left
+  let pos = -1;
+  for (let i = 0; i < n; i++) if (at[i] || dep[i]) pos = i;
+  // the stop being approached counts once it has actually left `pos`
+  let approaching = -1;
+  for (let i = n - 1; i > pos; i--) {
+    if (appr[i]) {
+      approaching = i;
+      break;
+    }
+  }
+  if (approaching >= 0 && pos >= 0 && !dep[pos]) approaching = -1;
+  const state = (i: number): SiteCall["state"] => {
+    if (i < pos) return "passed";
+    if (i === pos) return dep[pos] || (i === n - 1 && at[i]) ? "passed" : "current";
+    if (i === approaching) return "current";
+    if (approaching >= 0 && i < approaching) return "passed";
+    return "future";
+  };
+
+  // planned times: boards, else anchored on the first real time
+  const ref = Date.parse(j.firstAt);
+  const originBoard = boardFor(boards, leg.from, leg.to, ref);
+  let base: number | null = originBoard?.time ? ukParse(originBoard.time) : null;
+  if (base == null) {
+    for (let i = 0; i < n && base == null; i++) {
+      const t = dep[i] ?? at[i];
+      if (t) base = Math.floor(ukMinutesExact(ukClockOf(t))) - leg.calls[i].minutesIntoLeg;
+    }
+  }
+
+  const notices: string[] = [];
+  let delay = 0;
+  const calls: SiteCall[] = leg.calls.map((c, i) => {
+    const st = state(i);
+    const eventAt = dep[i] ?? at[i] ?? appr[i];
+    const board = boardFor(boards, c.name, leg.to, eventAt ? Date.parse(eventAt) : ref);
+    const scheduled =
+      board?.time ?? (base != null ? ukFormat(base + c.minutesIntoLeg) : null);
+    // an "Approaching" call fires before the train stops: it only stands in
+    // for the arrival once the train is past the stop (no "This is" heard)
+    const arrivedIso = st === "future" ? null : (at[i] ?? (st === "passed" && i < n - 1 ? appr[i] : null));
+    const departedIso = st === "passed" ? dep[i] : null;
+    const actual = departedIso ?? arrivedIso;
+    if (actual && scheduled) {
+      delay = Math.max(
+        0,
+        Math.floor(clockDelta(ukParse(scheduled), ukMinutesExact(ukClockOf(actual)))),
+      );
+    }
+    return {
+      station: c.name,
+      platform: board?.platform ?? null,
+      scheduled,
+      estimated:
+        !actual && delay > 0 && scheduled ? ukFormat(ukParse(scheduled) + delay) : null,
+      arrived: arrivedIso ? ukClockOf(arrivedIso) : null,
+      departed: departedIso ? ukClockOf(departedIso) : null,
+      delayMin: delay,
+      dispatcher: null,
+      notes: [],
+      state: st,
+    };
+  });
+
+  const next = calls.find((c) => c.state === "future")?.station ?? null;
+  let status: string | null = null;
+  if (lastEv?.station) {
+    if (lastEv.kind === "approaching") status = `Approaching ${lastEv.station}`;
+    else if (lastEv.kind === "at")
+      status = sameStation(lastEv.station, leg.to)
+        ? `Arrived at ${lastEv.station}`
+        : `At ${lastEv.station}`;
+    else {
+      // the stop being approached can already be "current" on a short hop
+      const ahead = calls.find((c) => c.state !== "passed")?.station ?? next;
+      status = `Departed ${lastEv.station}${ahead ? ` — next stop ${ahead}` : ""}`;
+    }
+  }
+
+  return {
+    trainId: j.id,
+    headcode: null,
+    operator: leg.route.operator,
+    routeCode: leg.route.code,
+    origin: leg.from,
+    destination: leg.to,
+    train: null,
+    unit: null,
+    speedMph: null,
+    status,
+    nextStation: next,
+    notices,
+    enRouteTo: null,
+    calls,
+  };
+}
+
+/**
+ * The player's activity, inferred from the log feed for the shift being
+ * tracked: the journey already locked to the live leg (or that same train
+ * reversing onto the next leg), else the best-fitting journey for the next
+ * leg still to drive. "unknown" = in game, but nothing fits the plan yet.
+ */
+export function activityFromFeed(feed: LogFeed, shift: Shift, live: LiveShift): Activity {
+  const capturedAt = feed.capturedAt;
+  if (!feed.inGame) return { state: "offline", capturedAt };
+  const driving = (service: SiteService): Activity => ({ state: "driving", service, capturedAt });
+  const byId = new Map(feed.trains.map((j) => [j.id, j]));
+
+  const liveIdx = live.legs.findIndex((l) => l.status === "live");
+  if (liveIdx >= 0) {
+    const cur = byId.get(live.legs[liveIdx].service?.trainId ?? "");
+    if (cur) {
+      const nextLeg = shift.legs[liveIdx + 1];
+      if (nextLeg) {
+        const newer = feed.trains
+          .filter((j) => j.trainId === cur.trainId && Date.parse(j.firstAt) > Date.parse(cur.firstAt))
+          .at(-1);
+        if (newer && journeyFitsLeg(newer, nextLeg, feed.boards) > 0) {
+          return driving(serviceFromJourney(nextLeg, newer, feed.boards));
+        }
+      }
+      return driving(serviceFromJourney(shift.legs[liveIdx], cur, feed.boards));
+    }
+  }
+
+  const curIdx = live.legs.findIndex((l) => l.status !== "done");
+  if (curIdx < 0) return { state: "unknown", capturedAt };
+  const leg = shift.legs[curIdx];
+  const used = new Set(live.legs.map((l) => l.service?.trainId).filter(Boolean));
+  // only journeys that began after the previous leg's
+  let sinceMs = -Infinity;
+  for (let i = curIdx - 1; i >= 0; i--) {
+    const prev = byId.get(live.legs[i].service?.trainId ?? "");
+    if (prev) {
+      sinceMs = Date.parse(prev.firstAt);
+      break;
+    }
+  }
+  const nowMs = Date.parse(capturedAt);
+  let best: LogJourney | null = null;
+  let bestScore = 0;
+  for (const j of feed.trains) {
+    if (used.has(j.id) || Date.parse(j.firstAt) <= sinceMs) continue;
+    // a run that already finished a while ago is history, not the player
+    const finished = j.events.some((e) => e.kind === "at" && sameStation(e.station, leg.to));
+    if (finished && nowMs - Date.parse(j.lastAt) > 2 * 60_000) continue;
+    if (nowMs - Date.parse(j.lastAt) > 30 * 60_000) continue;
+    const score = journeyFitsLeg(j, leg, feed.boards);
+    if (score > bestScore || (score === bestScore && best && j.lastAt > best.lastAt)) {
+      if (score > 0) {
+        best = j;
+        bestScore = score;
+      }
+    }
+  }
+  return best ? driving(serviceFromJourney(leg, best, feed.boards)) : { state: "unknown", capturedAt };
 }
 
 // ---------- estimation for pending legs ----------

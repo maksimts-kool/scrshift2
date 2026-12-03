@@ -51,9 +51,9 @@ import {
   initialLiveShift,
   liveTrainText,
   matchRosterTrain,
-  rtActivity,
+  activityFromFeed,
   rtAvailable,
-  rtChangeAccount,
+  rtFeed,
   rtStart,
   rtStatus,
   ukFormat,
@@ -79,9 +79,23 @@ type Tracking = "off" | "sim" | "rt";
 const data = applyRouteOverrides(rawData as unknown as RoutesData, routeOverrides);
 const RANDOM_OPERATOR = "__random__";
 
-/** portable companion zip; `latest` tracks whatever release carries the asset */
-const COMPANION_DOWNLOAD_URL =
-  "https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion.zip";
+/** portable companion builds; `latest` tracks whatever release carries the assets */
+const COMPANION_RELEASE = "https://github.com/maksimts-kool/scrshift2/releases/latest/download";
+const isLinux =
+  typeof navigator !== "undefined" &&
+  /linux/i.test(navigator.userAgent) &&
+  !/android/i.test(navigator.userAgent);
+const companionDownload = isLinux
+  ? {
+      url: `${COMPANION_RELEASE}/SCR-Companion-linux.tar.gz`,
+      label: "Linux, for Sober",
+      start: "start-companion.sh",
+    }
+  : {
+      url: `${COMPANION_RELEASE}/SCR-Companion.zip`,
+      label: "Windows",
+      start: "Start Companion.bat",
+    };
 
 const trainByName = new Map(data.trains.map((t) => [t.name, t]));
 
@@ -533,14 +547,13 @@ function DelayControl({
   );
 }
 
-/** Status strip for real-time mode: session phase, waiting/live/off-plan. */
+/** Status strip for real-time mode: log phase, waiting/live/off-plan. */
 function RtBanner({
   st,
   error,
   shift,
   live,
   lastAct,
-  onChangeAccount,
   onSimulate,
 }: {
   st: RtStatus | null;
@@ -548,14 +561,8 @@ function RtBanner({
   shift: Shift | null;
   live: LiveShift | null;
   lastAct: Activity | null;
-  onChangeAccount: () => void;
   onSimulate: () => void;
 }) {
-  const changeBtn = (
-    <Button color="inherit" size="small" onClick={onChangeAccount} sx={{ whiteSpace: "nowrap" }}>
-      Change account
-    </Button>
-  );
   const simBtn = (
     <Button color="inherit" size="small" onClick={onSimulate} sx={{ whiteSpace: "nowrap" }}>
       Simulate instead
@@ -569,37 +576,46 @@ function RtBanner({
       </Alert>
     );
   }
-  if (!st || st.phase === "stopped" || st.phase === "launching" || st.phase === "authorizing" || st.phase === "booting") {
+  if (!st || st.phase === "stopped") {
     return (
       <Alert severity="info" icon={<CircularProgress size={18} />}>
-        Starting the SCR Hub session in Chrome… ({st?.phase ?? "connecting"})
+        Connecting to the companion…
       </Alert>
     );
   }
-  if (st.phase === "need-login") {
+  if (st.phase === "no-log") {
     return (
-      <Alert severity="warning">
-        A Chrome window has opened on the PC running the companion — sign in with Roblox
-        there. The login is saved for next time; the signed-in account is the one that
-        gets tracked.
+      <Alert severity="warning" action={simBtn}>
+        No Roblox log found on the PC running the companion (looked in{" "}
+        {st.logDirs.join(", ")}). Start Roblox there, or point the companion at the
+        log folder with <code>RT_LOG_DIR</code>.
       </Alert>
     );
   }
   if (st.phase === "error") {
     return (
       <Alert severity="error" action={simBtn}>
-        SCR session error: {st.error ?? "unknown"}. Toggle Real time off and on to retry,
-        or switch to Simulate mode.
+        Couldn't read the Roblox log: {st.error ?? "unknown"}. Toggle Real time off and
+        on to retry, or switch to Simulate mode.
+      </Alert>
+    );
+  }
+  if (st.phase === "waiting") {
+    return (
+      <Alert severity="info">
+        Companion ready — {st.stale ? "Roblox isn't running" : "not in SCR right now"}.
+        Join Stepford County Railway on this PC and real time picks it up from the game
+        log.
       </Alert>
     );
   }
   // ready
-  const who = st.user ? `${st.user.displayName} (@${st.user.name})` : "you";
   if (!shift || !live) {
     return (
-      <Alert severity="success" action={changeBtn}>
-        Connected — tracking {who}. Generate a shift and drive it in-game; each leg goes
-        live as you take it. All times are UK (site) time.
+      <Alert severity="success">
+        In SCR — reading train announcements from the Roblox log. Generate a shift and
+        drive it in-game; each leg goes live once your train announces the planned
+        service. All times are UK time.
       </Alert>
     );
   }
@@ -620,7 +636,7 @@ function RtBanner({
     const s = live.legs[liveIdx].service;
     return (
       <Alert severity="success" icon={<SensorsIcon />}>
-        Live on leg {liveIdx + 1}: {s?.headcode} {s?.routeCode} {s?.origin} → {s?.destination}
+        Live on leg {liveIdx + 1}: {s?.routeCode} {s?.origin} → {s?.destination}
         {s?.status ? ` — ${s.status}` : ""}
       </Alert>
     );
@@ -630,12 +646,12 @@ function RtBanner({
     return <Alert severity="success">Shift complete — every leg was driven. Nice one!</Alert>;
   }
   const nextLeg = shift.legs[nextIdx];
-  const idleNote =
-    lastAct?.state === "other-role" && live.idleDescription ? ` (currently: ${live.idleDescription})` : "";
+  const idleNote = lastAct?.state === "offline" ? " (not in SCR right now)" : "";
   return (
-    <Alert severity="info" action={changeBtn}>
-      Waiting for {who} to take leg {nextIdx + 1}: {nextLeg.route.code} from{" "}
-      {nextLeg.from}. Times are estimates until the train is grabbed{idleNote}.
+    <Alert severity="info">
+      Waiting for you to take leg {nextIdx + 1}: {nextLeg.route.code} {nextLeg.from} →{" "}
+      {nextLeg.to}. Times are estimates until your train announces it — usually the
+      "This train is for {nextLeg.to}" call at {nextLeg.from}{idleNote}.
     </Alert>
   );
 }
@@ -868,6 +884,8 @@ export default function App() {
   const [nowUk, setNowUk] = useState(() => ukNow());
   const shiftRef = useRef<Shift | null>(null);
   shiftRef.current = shift;
+  const liveRef = useRef<LiveShift | null>(null);
+  liveRef.current = live;
 
   // same-origin/configured companion (dev server, hosted companion) — a
   // local one is only probed on the switch gesture, see onToggleRealtime
@@ -902,14 +920,18 @@ export default function App() {
         if (cancelled) return;
         setRtSt(st);
         setRtError(null);
-        if (st.phase === "ready") {
-          const act = await rtActivity();
+        if (st.phase === "ready" || st.phase === "waiting") {
+          const feed = await rtFeed();
           if (cancelled) return;
-          setLastAct(act);
           setNowUk(ukNow());
           const cur = shiftRef.current;
-          if (cur) {
-            setLive((prev) => (prev ? advanceLiveShift(prev, cur, act) : prev));
+          const prev = liveRef.current;
+          if (cur && prev) {
+            const act = activityFromFeed(feed, cur, prev);
+            setLastAct(act);
+            const next = advanceLiveShift(prev, cur, act);
+            liveRef.current = next;
+            setLive(next);
           }
         }
       } catch (e) {
@@ -964,14 +986,6 @@ export default function App() {
     const at = localNowMin();
     setNowLocal(at);
     setSimEvents((evts) => [...evts, { atMin: at, delta }]);
-  };
-
-  const onChangeAccount = () => {
-    setRtError(null);
-    setRtSt(null); // show the connecting banner until the next status poll
-    void rtChangeAccount().catch((e) =>
-      setRtError(String((e as Error)?.message ?? e)),
-    );
   };
 
   const randomOperator = operator === RANDOM_OPERATOR;
@@ -1076,7 +1090,8 @@ export default function App() {
                   "Replays the plan against the real clock from your start time — works on any device, no helper app, nothing read from the game. Each time is a departure: a station lights up as you approach it and turns blue the minute it's due, when the next stop becomes the target. Grey times are upcoming (it isn't really live), blue already passed, orange running late. Adding delay moves upcoming stations only — never ones behind you."}
                 {tracking === "rt" && (
                   <>
-                    Follows your actual driving on the SCR Hub site. On a live leg, green times
+                    Follows your actual driving from the train announcements SCR writes to the
+                    Roblox log on your PC. On a live leg, green times
                     are still to come, orange means running late, blue means already passed.
                     Start time and turnaround come from reality, so those controls are disabled.
                     Times shown in UK time.
@@ -1290,7 +1305,7 @@ export default function App() {
                   <Button
                     color="inherit"
                     size="small"
-                    href={COMPANION_DOWNLOAD_URL}
+                    href={companionDownload.url}
                     sx={{ whiteSpace: "nowrap" }}
                   >
                     Download
@@ -1298,13 +1313,13 @@ export default function App() {
                 </Stack>
               }
             >
-              Real time needs a small free helper app on this PC — it reads your own driving
-              from the SCR Hub site, which a web page can't do by itself. <b>Download</b> it,
-              unzip anywhere, double-click <b>Start Companion</b>, and this page connects on
-              its own (allow the local-network permission if your browser asks). The first
-              run opens a sign-in with your own Roblox account. Windows only for now — on
-              another device, or if it won't connect, <b>Simulate</b> gives you the same
-              ticking timetable without reading the game.{" "}
+              Real time needs a small free helper app on the PC you play on — it reads the
+              train announcements SCR writes to the Roblox log, which a web page can't do by
+              itself. No login needed. <b>Download</b> it ({companionDownload.label}), unpack
+              anywhere and run <b>{companionDownload.start}</b>; this page connects on its own
+              (allow the local-network permission if your browser asks). On a phone, or if
+              it won't connect, <b>Simulate</b> gives you the same ticking timetable without
+              reading the game.{" "}
               <Link
                 href="https://github.com/maksimts-kool/scrshift2"
                 target="_blank"
@@ -1322,7 +1337,6 @@ export default function App() {
               shift={shift}
               live={live}
               lastAct={lastAct}
-              onChangeAccount={onChangeAccount}
               onSimulate={() => onTrackingChange("sim")}
             />
           )}
