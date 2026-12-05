@@ -28,6 +28,10 @@ Built with React + Vite + TypeScript + Material UI.
 - **Turnaround** between legs is fixed at **1 min**. SCR has no enforced turnaround: you terminate, pick "Change route" and take the next service from the same platform straight away, so the only gap is loading passengers. Real-time mode assumes the same.
 - Each leg shows every calling point with times as minutes from sign-on (`+h:mm`), taken from the wiki's per-station cumulative timings. The planner has no clock: start, end and running late only exist in Real-time mode.
 
+## URLs
+
+`/planner` and `/realtime`; a real-time shift gets `/realtime/<id>` (e.g. `112-037r-039`: route numbers, `r` = reversed, see [src/lib/shiftId.ts](src/lib/shiftId.ts)). Reloading restores the shift and its progress (saved in `localStorage`). [vercel.json](vercel.json) rewrites all paths to the app.
+
 ## Real-time mode
 
 The **Real time** switch follows your actual driving and overlays it on the
@@ -172,6 +176,7 @@ GitHub API for the newest release with an archive for the visitor's OS.
 - [`scripts/realtime/`](scripts/realtime/) — real-time companion (Roblox log tailer + announcement parser + shared API + Vite plugin + standalone server + tray front ends)
 - [`src/data/routes.json`](src/data/routes.json) — bundled route snapshot (generated; date shown in the app footer)
 - [`src/lib/generator.ts`](src/lib/generator.ts) — shift-chaining logic
+- [`src/lib/shiftId.ts`](src/lib/shiftId.ts) — shift links + saved real-time progress
 - [`src/lib/realtime.ts`](src/lib/realtime.ts) — real-time client, picking your train from the log feed, leg matching + estimation
 - [`src/App.tsx`](src/App.tsx) — the whole UI
 - [`scripts/test-generator.mts`](scripts/test-generator.mts), [`scripts/test-realtime.mts`](scripts/test-realtime.mts), [`scripts/test-robloxlog.mts`](scripts/test-robloxlog.mts) — tests

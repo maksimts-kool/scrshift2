@@ -24,6 +24,7 @@ import {
   ToggleButtonGroup,
   Toolbar,
   Typography,
+  alpha,
   createTheme,
   useMediaQuery,
 } from "@mui/material";
@@ -35,11 +36,19 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import SensorsIcon from "@mui/icons-material/Sensors";
 import TuneIcon from "@mui/icons-material/Tune";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import CircleIcon from "@mui/icons-material/Circle";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
+import ElectricBoltIcon from "@mui/icons-material/ElectricBolt";
+import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
+import EvStationIcon from "@mui/icons-material/EvStation";
+import type { SvgIconComponent } from "@mui/icons-material";
 import rawData from "./data/routes.json";
 import { routeOverrides } from "./data/route-overrides";
 import { applyRouteOverrides } from "./lib/overrides";
 import type { RoutesData, Shift, ShiftLeg, Train } from "./types";
 import { generateShift } from "./lib/generator";
+import { loadLive, saveLive, shiftFromId, shiftId } from "./lib/shiftId";
 import {
   advanceLiveShift,
   estimateLegStarts,
@@ -65,6 +74,52 @@ type Tracking = "off" | "rt";
 
 const data = applyRouteOverrides(rawData as unknown as RoutesData, routeOverrides);
 const RANDOM_OPERATOR = "__random__";
+
+/**
+ * The address bar mirrors the mode: /planner, /realtime, and once a shift is
+ * generated in real time, /realtime/<shift id> (see lib/shiftId.ts), so a
+ * reload or a reopened tab picks the same shift — and its progress — back up.
+ * `?train=` keeps the roster pick when it isn't the shift's default.
+ */
+interface UrlState {
+  tracking: Tracking;
+  id: string | null;
+  train: string | null;
+}
+
+function readUrl(): UrlState {
+  const [page, id] = window.location.pathname.split("/").filter(Boolean);
+  if (page !== "realtime") return { tracking: "off", id: null, train: null };
+  return {
+    tracking: "rt",
+    id: id ? decodeURIComponent(id) : null,
+    train: new URLSearchParams(window.location.search).get("train"),
+  };
+}
+
+function urlFor(tracking: Tracking, shift: Shift | null, train: string | null): string {
+  if (tracking === "off") return "/planner";
+  if (!shift) return "/realtime";
+  const q = train && train !== shift.trainRoster[0] ? `?train=${encodeURIComponent(train)}` : "";
+  return `/realtime/${shiftId(shift)}${q}`;
+}
+
+/** real-time progress for a shift: what was saved for it, else a fresh start */
+function liveFor(shift: Shift) {
+  return loadLive(shiftId(shift), shift.legs.length) ?? initialLiveShift(shift);
+}
+
+/** the app's starting state, read from the address it was opened at */
+function bootFromUrl() {
+  const url = readUrl();
+  const shift = url.id ? shiftFromId(data, url.id, url.train) : null;
+  return {
+    tracking: url.tracking,
+    shift,
+    live: shift ? liveFor(shift) : null,
+    badLink: url.id != null && shift == null,
+  };
+}
 
 /**
  * Portable companion builds. Archive names carry the version
@@ -177,12 +232,17 @@ function fmtSite(t: string | null): string | null {
   return m ? m[0] : (t ?? null);
 }
 
-/** Colour + label per traction type, used for the roster dots and legend. */
-const TRACTION: Record<Train["traction"], { label: string; color: string }> = {
-  electric: { label: "Electric", color: "#0288d1" },
-  diesel: { label: "Diesel", color: "#ed6c02" },
-  bimode: { label: "Bi-mode", color: "#7b1fa2" },
+/** Icon, colour + label per traction type, used for the roster and legend. */
+const TRACTION: Record<Train["traction"], { label: string; color: string; Icon: SvgIconComponent }> = {
+  electric: { label: "Electric", color: "#0288d1", Icon: ElectricBoltIcon },
+  diesel: { label: "Diesel", color: "#ed6c02", Icon: LocalGasStationIcon },
+  bimode: { label: "Bi-mode", color: "#7b1fa2", Icon: EvStationIcon },
 };
+
+function TractionIcon({ traction, sx }: { traction: Train["traction"]; sx?: object }) {
+  const { Icon, color } = TRACTION[traction];
+  return <Icon sx={{ fontSize: 16, color: `${color} !important`, ...sx }} />;
+}
 
 /** Numeric part of a class name so "Class 43" sorts before "Class 350". */
 function classNum(name: string): number {
@@ -219,8 +279,7 @@ function TrainRoster({
   if (roster.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary">
-        No single train can legally work every leg — the driver would swap stock, so no
-        one-train roster is possible for this chain.
+        No single train can work every leg.
       </Typography>
     );
   }
@@ -236,12 +295,11 @@ function TrainRoster({
         <Typography variant="body2" color="text.secondary">
           {locked ? (
             <>
-              Live — you're driving the <strong>{selected}</strong>, so it's locked in below.
+              Driving <strong>{selected}</strong>
             </>
           ) : (
             <>
-              Any of these <strong>{roster.length}</strong> trains can work every leg — tap to
-              pick yours
+              <strong>{roster.length}</strong> trains fit every leg — tap yours
             </>
           )}
         </Typography>
@@ -256,13 +314,13 @@ function TrainRoster({
               label={t.name}
               onClick={locked ? undefined : () => onSelect(t.name)}
               icon={
-                <Box
+                <TractionIcon
+                  traction={t.traction}
                   sx={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    bgcolor: TRACTION[t.traction].color,
                     ml: "8px !important",
+                    mr: "-2px !important",
+                    // on the filled accent chip the traction colour washes out
+                    ...(on && { color: "#fff !important" }),
                   }}
                 />
               }
@@ -281,9 +339,7 @@ function TrainRoster({
       <Stack direction="row" spacing={1.5} sx={{ mt: 1, flexWrap: "wrap" }}>
         {tractions.map((tr) => (
           <Stack key={tr} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            <Box
-              sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: TRACTION[tr].color }}
-            />
+            <TractionIcon traction={tr} />
             <Typography variant="caption" color="text.secondary">
               {TRACTION[tr].label}
             </Typography>
@@ -302,71 +358,155 @@ interface LegRt {
   startMin: number;
 }
 
+/** One calling point as the timeline draws it. */
+interface StopRow {
+  time: string;
+  timeColor: string;
+  /** a recorded (not estimated) time */
+  timeBold: boolean;
+  station: string;
+  /** passed = the train has been here, current = the train is heading here now */
+  state: "passed" | "current" | "future";
+  isEnd: boolean;
+  details: string[];
+  notes: string[];
+}
+
 /**
- * One row of a live (site-fed) timeline. Colour code: green = still to come
- * (on time), orange = still to come but the site says late, blue = already
- * passed (real recorded time — deliberately not the grey used on Est. legs).
+ * A live (log-fed) call as a timeline row. Colour code: green = still to come
+ * (on time), orange = still to come but late, blue = already passed.
  */
-function LiveCallRow({
-  service,
-  index,
-  accent,
-}: {
-  service: SiteService;
-  index: number;
-  accent: string;
-}) {
+function liveStopRow(service: SiteService, index: number): StopRow {
   const c = service.calls[index];
-  const isEnd = index === 0 || index === service.calls.length - 1;
   const actual = fmtSite(c.departed ?? c.arrived);
   const shown = actual ?? c.estimated ?? c.scheduled ?? "—";
-  const timeColor =
-    actual != null ? "info.main" : c.estimated != null ? "warning.main" : "success.main";
   const details: string[] = [];
   if (c.arrived && fmtSite(c.arrived) !== shown) details.push(`arr ${fmtSite(c.arrived)}`);
   if (c.departed && fmtSite(c.departed) !== shown) details.push(`dep ${fmtSite(c.departed)}`);
   if (c.delayMin > 0) details.push(`+${c.delayMin} min`);
   if (c.platform) details.push(`plat. ${c.platform}`);
   if (c.dispatcher) details.push(`disp. ${c.dispatcher}`);
-  return (
-    <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-      <Typography
-        variant="body2"
-        sx={{ fontFamily: "monospace", width: 48, color: timeColor, fontWeight: actual ? 700 : 400 }}
-      >
-        {shown}
-      </Typography>
+  return {
+    time: shown,
+    timeColor:
+      actual != null ? "info.main" : c.estimated != null ? "warning.main" : "success.main",
+    timeBold: actual != null,
+    station: c.station,
+    state: c.state,
+    isEnd: index === 0 || index === service.calls.length - 1,
+    details,
+    notes: c.notes,
+  };
+}
+
+/** px from a row's top to the centre of its first text line (and its marker) */
+const STOP_Y = 14;
+/** width of the line column; markers and the line are centred in it */
+const RAIL_W = 28;
+const LINE_W = 4;
+const DOT = 16;
+const TRAIN_DOT = 28;
+
+/** a box of `size` centred on the stop's point of the line, in whole pixels */
+const onStop = (size: number) => ({
+  position: "absolute",
+  left: (RAIL_W - size) / 2,
+  top: STOP_Y - size / 2,
+  width: size,
+  height: size,
+  borderRadius: "50%",
+  boxSizing: "border-box",
+});
+
+/** where a stop sits on the line: train at the current stop, filled once reached or at the ends */
+function StopMarker({ row, accent }: { row: StopRow; accent: string }) {
+  if (row.state === "current") {
+    return (
       <Box
         sx={{
-          width: 10,
-          height: 10,
-          mt: "5px",
-          borderRadius: "50%",
-          border: `2px solid ${accent}`,
-          bgcolor: c.state !== "future" || isEnd ? accent : "transparent",
-          flexShrink: 0,
-          ...(c.state === "current" && { boxShadow: `0 0 6px 2px ${accent}` }),
+          ...onStop(TRAIN_DOT),
+          bgcolor: accent,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: `0 0 0 4px ${alpha(accent, 0.25)}`,
+          zIndex: 1,
         }}
-      />
-      <Box sx={{ minWidth: 0 }}>
-        <Typography
-          variant="body2"
-          component="span"
-          sx={{ fontWeight: isEnd || c.state === "current" ? 600 : 400 }}
-        >
-          {c.station}
-        </Typography>
-        {details.length > 0 && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-            {details.join(" · ")}
-          </Typography>
-        )}
-        {c.notes.map((n) => (
-          <Typography key={n} variant="caption" sx={{ display: "block", color: "warning.main" }}>
-            {n}
-          </Typography>
-        ))}
+      >
+        <TrainIcon sx={{ fontSize: 18, color: "#fff" }} />
       </Box>
+    );
+  }
+  const filled = row.state === "passed" || row.isEnd;
+  // open rings get a paper fill so the line doesn't show through them
+  return (
+    <Box
+      sx={{
+        ...onStop(DOT),
+        border: `${LINE_W}px solid ${accent}`,
+        bgcolor: filled ? accent : "background.paper",
+      }}
+    />
+  );
+}
+
+/**
+ * Calling points on a vertical line. The stretch the train has covered is
+ * drawn solid in the operator colour, the rest faded; the train itself sits
+ * on the stop it's heading for.
+ */
+function CallTimeline({ rows, accent }: { rows: StopRow[]; accent: string }) {
+  const covered = (r: StopRow) => r.state !== "future";
+  const segment = (on: boolean) => ({
+    position: "absolute",
+    left: (RAIL_W - LINE_W) / 2,
+    width: LINE_W,
+    bgcolor: on ? accent : alpha(accent, 0.3),
+  });
+  return (
+    <Box>
+      {rows.map((r, i) => (
+        <Box key={`${r.station}-${i}`} sx={{ display: "flex", gap: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontFamily: "monospace",
+              width: 48,
+              flexShrink: 0,
+              pt: "4px",
+              color: r.timeColor,
+              fontWeight: r.timeBold ? 700 : 400,
+            }}
+          >
+            {r.time}
+          </Typography>
+          <Box sx={{ position: "relative", width: RAIL_W, flexShrink: 0 }}>
+            {i > 0 && <Box sx={{ ...segment(covered(r)), top: 0, height: STOP_Y }} />}
+            {i < rows.length - 1 && (
+              <Box sx={{ ...segment(covered(rows[i + 1])), top: STOP_Y, bottom: 0 }} />
+            )}
+            <StopMarker row={r} accent={accent} />
+          </Box>
+          <Box sx={{ minWidth: 0, pt: "4px", pb: 1.25 }}>
+            <Typography
+              variant="body2"
+              sx={{ fontWeight: r.isEnd || r.state === "current" ? 600 : 400 }}
+            >
+              {r.station}
+            </Typography>
+            {r.details.length > 0 && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                {r.details.join(" · ")}
+              </Typography>
+            )}
+            {r.notes.map((n) => (
+              <Typography key={n} variant="caption" sx={{ display: "block", color: "warning.main" }}>
+                {n}
+              </Typography>
+            ))}
+          </Box>
+        </Box>
+      ))}
     </Box>
   );
 }
@@ -469,42 +609,27 @@ function LegCard({ leg, index, rt }: { leg: ShiftLeg; index: number; rt?: LegRt 
                       {n}
                     </Typography>
                   ))}
-                {live.calls.map((_, i) => (
-                  <LiveCallRow key={i} service={live} index={i} accent={color} />
-                ))}
+                <CallTimeline
+                  rows={live.calls.map((_, i) => liveStopRow(live, i))}
+                  accent={color}
+                />
               </Stack>
             ) : (
-              <Stack spacing={0.25}>
-                {leg.calls.map((call, i) => {
-                  const isEnd = i === 0 || i === leg.calls.length - 1;
-                  const t = rt
+              <CallTimeline
+                rows={leg.calls.map((call, i) => ({
+                  time: rt
                     ? ukFormat(rt.startMin + call.minutesIntoLeg)
-                    : fmtOffset(leg.departOffsetMin + call.minutesIntoLeg);
-                  return (
-                    <Box key={`${call.name}-${i}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      <Typography
-                        variant="body2"
-                        sx={{ fontFamily: "monospace", width: 48, color: "text.secondary" }}
-                      >
-                        {t}
-                      </Typography>
-                      <Box
-                        sx={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: "50%",
-                          border: `2px solid ${color}`,
-                          bgcolor: isEnd ? color : "transparent",
-                          flexShrink: 0,
-                        }}
-                      />
-                      <Typography variant="body2" sx={{ fontWeight: isEnd ? 600 : 400 }}>
-                        {call.name}
-                      </Typography>
-                    </Box>
-                  );
-                })}
-              </Stack>
+                    : fmtOffset(leg.departOffsetMin + call.minutesIntoLeg),
+                  timeColor: "text.secondary",
+                  timeBold: false,
+                  station: call.name,
+                  state: "future",
+                  isEnd: i === 0 || i === leg.calls.length - 1,
+                  details: [],
+                  notes: [],
+                }))}
+                accent={color}
+              />
             )}
           </AccordionDetails>
         </Accordion>
@@ -525,9 +650,7 @@ function CompanionUpdateNote({ st }: { st: RtStatus }) {
   if (!st.version) {
     return (
       <Alert severity="info" action={download}>
-        Your companion is an older version. The new one sits in the system tray (right-click it
-        to quit) and checks for updates itself. Quit the old one, then unpack and start the new
-        one.
+        Old companion version — quit it and run the new one.
       </Alert>
     );
   }
@@ -541,7 +664,7 @@ function CompanionUpdateNote({ st }: { st: RtStatus }) {
           </Button>
         }
       >
-        Companion v{st.update.latest} is out (you have v{st.version}).
+        Companion v{st.update.latest} available (you have v{st.version}).
       </Alert>
     );
   }
@@ -564,7 +687,7 @@ function RtBanner({
   if (error) {
     return (
       <Alert severity="error">
-        Real-time connection failed: {error}. Toggle Real time off and on to retry.
+        Connection failed: {error}. Toggle Real time to retry.
       </Alert>
     );
   }
@@ -578,17 +701,15 @@ function RtBanner({
   if (st.phase === "no-log") {
     return (
       <Alert severity="warning">
-        No Roblox log found on the PC running the companion (looked in{" "}
-        {st.logDirs.join(", ")}). Start Roblox there, or point the companion at the
-        log folder with <code>RT_LOG_DIR</code>.
+        No Roblox log in {st.logDirs.join(", ")}. Start Roblox, or set{" "}
+        <code>RT_LOG_DIR</code>.
       </Alert>
     );
   }
   if (st.phase === "error") {
     return (
       <Alert severity="error">
-        Couldn't read the Roblox log: {st.error ?? "unknown"}. Toggle Real time off and
-        on to retry.
+        Can't read the Roblox log: {st.error ?? "unknown"}. Toggle Real time to retry.
       </Alert>
     );
   }
@@ -597,13 +718,11 @@ function RtBanner({
       <Alert severity="info">
         Companion ready —{" "}
         {st.roblox === false || (st.roblox == null && st.stale)
-          ? "Roblox isn't running"
+          ? "start Roblox"
           : st.inScr
-            ? "in SCR, but nothing new in the log"
-            : "not in SCR right now"}
+            ? "in SCR, log idle"
+            : "join SCR"}
         .
-        Join Stepford County Railway on this PC and real time picks it up from the game
-        log.
       </Alert>
     );
   }
@@ -611,9 +730,7 @@ function RtBanner({
   if (!shift || !live) {
     return (
       <Alert severity="success">
-        In SCR — reading train announcements from the Roblox log. Generate a shift and
-        drive it in-game; each leg goes live once your train announces the planned
-        service. All times are UK time.
+        In SCR — generate a shift and drive it.
       </Alert>
     );
   }
@@ -623,9 +740,8 @@ function RtBanner({
     const exp = idx >= 0 ? shift.legs[idx] : null;
     return (
       <Alert severity="warning">
-        Off-plan: you're driving {s.headcode} {s.routeCode} {s.origin} → {s.destination}
-        {exp ? `, but leg ${idx + 1} expects ${exp.route.code} ${exp.from} → ${exp.to}` : ""}.
-        The plan keeps estimated times until you run the planned route.
+        Off-plan: driving {s.routeCode} {s.origin} → {s.destination}
+        {exp ? `; leg ${idx + 1} is ${exp.route.code} ${exp.from} → ${exp.to}` : ""}.
       </Alert>
     );
   }
@@ -641,16 +757,37 @@ function RtBanner({
   }
   const nextIdx = live.legs.findIndex((l) => l.status !== "done");
   if (nextIdx < 0) {
-    return <Alert severity="success">Shift complete — every leg was driven. Nice one!</Alert>;
+    return <Alert severity="success">Shift complete!</Alert>;
   }
   const nextLeg = shift.legs[nextIdx];
-  const idleNote = lastAct?.state === "offline" ? " (not in SCR right now)" : "";
+  const idleNote = lastAct?.state === "offline" ? " (not in SCR)" : "";
   return (
     <Alert severity="info">
-      Waiting for you to take leg {nextIdx + 1}: {nextLeg.route.code} {nextLeg.from} →{" "}
-      {nextLeg.to}. Times are estimates until your train announces it — usually the
-      "This train is for {nextLeg.to}" call at {nextLeg.from}{idleNote}.
+      Next: leg {nextIdx + 1}, {nextLeg.route.code} {nextLeg.from} → {nextLeg.to}
+      {idleNote}. Times are estimates until it starts.
     </Alert>
+  );
+}
+
+/** real-time colour code for times, shown beside the shift title */
+const TIME_LEGEND = [
+  { label: "Upcoming", color: "success.main", Icon: ScheduleIcon },
+  { label: "Late", color: "warning.main", Icon: WarningAmberIcon },
+  { label: "Passed", color: "info.main", Icon: CheckCircleIcon },
+];
+
+function TimeLegend() {
+  return (
+    <Stack direction="row" spacing={1.5}>
+      {TIME_LEGEND.map((l) => (
+        <Stack key={l.label} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+          <l.Icon sx={{ fontSize: 16, color: l.color }} />
+          <Typography variant="caption" color="text.secondary">
+            {l.label}
+          </Typography>
+        </Stack>
+      ))}
+    </Stack>
   );
 }
 
@@ -689,10 +826,11 @@ function ShiftView({
           spacing={1.5}
           sx={{ alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}
         >
-          <Box sx={{ width: 14, height: 14, borderRadius: "50%", bgcolor: color }} />
+          <CircleIcon sx={{ fontSize: 16, color }} />
           <Typography variant="h5" sx={{ flexGrow: 1 }}>
             {shift.operator} shift
           </Typography>
+          {rt && <TimeLegend />}
         </Stack>
         <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
           {rt ? `${ukFormat(rt.starts[0])} → ${rtEnd} · ` : ""}sign on at{" "}
@@ -765,23 +903,28 @@ export default function App() {
     [prefersDark],
   );
 
-  const [operator, setOperator] = useState<string>(data.operators[0]?.name ?? RANDOM_OPERATOR);
+  const [boot] = useState(bootFromUrl);
+  const [operator, setOperator] = useState<string>(
+    boot.shift?.operator ?? data.operators[0]?.name ?? RANDOM_OPERATOR,
+  );
   const [mode, setMode] = useState<"legs" | "minutes">("minutes");
   const [legsTarget, setLegsTarget] = useState(4);
   const [minutesTarget, setMinutesTarget] = useState(90);
   const [startStation, setStartStation] = useState<string | null>(null);
   const [desiredTrain, setDesiredTrain] = useState<string | null>(null);
-  const [shift, setShift] = useState<Shift | null>(null);
-  const [selectedTrain, setSelectedTrain] = useState<string | null>(null);
+  const [shift, setShift] = useState<Shift | null>(boot.shift);
+  const [selectedTrain, setSelectedTrain] = useState<string | null>(boot.shift?.train ?? null);
+  /** opened a /realtime/<id> link that no longer makes a valid shift */
+  const [badLink, setBadLink] = useState(boot.badLink);
 
-  const [tracking, setTracking] = useState<Tracking>("off");
+  const [tracking, setTracking] = useState<Tracking>(boot.tracking);
 
   // ---- real-time mode ----
   const [rtOffered, setRtOffered] = useState(false); // companion exists (dev server)
   const realtime = tracking === "rt";
   const [rtSt, setRtSt] = useState<RtStatus | null>(null);
   const [rtError, setRtError] = useState<string | null>(null);
-  const [live, setLive] = useState<LiveShift | null>(null);
+  const [live, setLive] = useState<LiveShift | null>(boot.live);
   const [lastAct, setLastAct] = useState<Activity | null>(null);
   const [nowUk, setNowUk] = useState(() => ukNow());
   const shiftRef = useRef<Shift | null>(null);
@@ -790,7 +933,7 @@ export default function App() {
   liveRef.current = live;
 
   // same-origin/configured companion (dev server, hosted companion) — a
-  // local one is only probed on the switch gesture, see onToggleRealtime
+  // local one is only probed in real-time mode (see below and onTrackingChange)
   useEffect(() => {
     void rtAvailable().then((ok) => ok && setRtOffered(true));
   }, []);
@@ -799,11 +942,12 @@ export default function App() {
   useEffect(() => {
     if (!realtime || rtOffered) return;
     let cancelled = false;
-    const iv = setInterval(() => {
+    const probe = () =>
       void rtAvailable({ probeLocal: true }).then((ok) => {
         if (ok && !cancelled) setRtOffered(true);
       });
-    }, 5000);
+    probe(); // straight away too, for a page opened at /realtime
+    const iv = setInterval(probe, 5000);
     return () => {
       cancelled = true;
       clearInterval(iv);
@@ -855,10 +999,57 @@ export default function App() {
     return () => clearInterval(iv);
   }, [realtime]);
 
+  // address bar follows the state: a mode switch or a new shift is a history
+  // entry, a roster pick (or the first visit's "/" → "/planner") replaces one
+  const urlSynced = useRef(false);
+  useEffect(() => {
+    const target = urlFor(tracking, shift, selectedTrain);
+    const { pathname, search } = window.location;
+    if (target !== pathname + search) {
+      const samePage = target.split("?")[0] === pathname;
+      if (!urlSynced.current || samePage) window.history.replaceState(null, "", target);
+      else window.history.pushState(null, "", target);
+    }
+    urlSynced.current = true;
+  }, [tracking, shift, selectedTrain]);
+
+  // back/forward: take the state from the address again
+  useEffect(() => {
+    const onPop = () => {
+      const url = readUrl();
+      const cur = shiftRef.current;
+      setTracking(url.tracking);
+      setRtError(null);
+      setBadLink(false);
+      if (url.tracking === "off") {
+        setLive(null); // the planner keeps whatever shift is on screen
+        return;
+      }
+      const next = !url.id
+        ? null
+        : cur && shiftId(cur) === url.id
+          ? cur
+          : shiftFromId(data, url.id, url.train);
+      if (url.id && !next) setBadLink(true);
+      setShift(next);
+      setSelectedTrain(
+        next && url.train && next.trainRoster.includes(url.train) ? url.train : (next?.train ?? null),
+      );
+      setLive(next ? liveFor(next) : null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // keep real-time progress so a reload doesn't lose the legs already driven
+  useEffect(() => {
+    if (realtime && shift && live) saveLive(shiftId(shift), live);
+  }, [realtime, shift, live]);
+
   const onTrackingChange = (v: Tracking) => {
     setTracking(v);
     setRtError(null);
-    setLive(v === "rt" && shift ? initialLiveShift(shift) : null);
+    setLive(v === "rt" && shift ? liveFor(shift) : null);
     if (v === "rt" && !rtOffered) {
       // static deploy: the companion is a separate local server — go find it
       void rtAvailable({ probeLocal: true }).then((ok) => ok && setRtOffered(true));
@@ -889,6 +1080,8 @@ export default function App() {
     });
     setSelectedTrain(next?.train ?? null);
     setShift(next);
+    setBadLink(false);
+    // a new shift starts fresh, even if it happens to repeat an earlier id
     setLive(realtime && next ? initialLiveShift(next) : null);
   };
 
@@ -945,19 +1138,9 @@ export default function App() {
                 </ToggleButton>
               </ToggleButtonGroup>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                {tracking === "off" &&
-                  "A plain timetable: times are minutes from sign-on, with no clock, start or running delay — Real time does those."}
-                {tracking === "rt" && (
-                  <>
-                    Follows your actual driving from the train announcements SCR writes to the
-                    Roblox log on your PC. On a live leg, green times
-                    are still to come, orange means running late, blue means already passed.
-                    Start, end and running late come from reality.
-                    Times shown in UK time.
-                    {!rtOffered &&
-                      " Needs the companion app running on this PC — see the instructions below."}
-                  </>
-                )}
+                {tracking === "off"
+                  ? "Timetable in minutes from sign-on."
+                  : "Follows your driving from the Roblox log."}
               </Typography>
             </Box>
             <Typography variant="overline" color="text.secondary">
@@ -976,9 +1159,7 @@ export default function App() {
             >
               {data.operators.map((op) => (
                 <ToggleButton key={op.name} value={op.name} sx={{ textTransform: "none" }}>
-                  <Box
-                    sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: op.color, mr: 1 }}
-                  />
+                  <CircleIcon sx={{ fontSize: 12, color: op.color, mr: 1 }} />
                   {op.name}
                 </ToggleButton>
               ))}
@@ -1059,11 +1240,6 @@ export default function App() {
                 <TextField
                   {...params}
                   placeholder={randomOperator ? "Pick an operator first" : "Any station"}
-                  helperText={
-                    randomOperator
-                      ? "Choose a specific operator to pin the starting station"
-                      : "Leave empty to start anywhere on the network"
-                  }
                 />
               )}
             />
@@ -1085,14 +1261,7 @@ export default function App() {
                   {...props}
                   sx={{ display: "flex", alignItems: "center", gap: 1 }}
                 >
-                  <Box
-                    sx={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: "50%",
-                      bgcolor: TRACTION[t.traction].color,
-                    }}
-                  />
+                  <TractionIcon traction={t.traction} />
                   {t.name}
                   <Typography variant="caption" color="text.secondary" sx={{ ml: "auto" }}>
                     {TRACTION[t.traction].label}
@@ -1102,8 +1271,7 @@ export default function App() {
               renderInput={(params) => (
                 <TextField
                   {...params}
-                  placeholder="Any suitable train"
-                  helperText="Leave empty for any stock, or pick one to build a shift it can run every leg"
+                  placeholder="Any train"
                 />
               )}
             />
@@ -1118,6 +1286,11 @@ export default function App() {
             </Button>
           </Paper>
 
+          {badLink && (
+            <Alert severity="warning" onClose={() => setBadLink(false)}>
+              This shift link is no longer valid — generate a new shift.
+            </Alert>
+          )}
           {realtime && !rtOffered && (
             <Alert
               severity="info"
@@ -1132,19 +1305,16 @@ export default function App() {
                 </Button>
               }
             >
-              Real time needs a small free helper app on the PC you play on — it reads the
-              train announcements SCR writes to the Roblox log, which a web page can't do by
-              itself. No login needed. <b>Download</b> it ({companionDownload.label}), unpack
-              anywhere and run <b>{companionDownload.start}</b>; this page connects on its own
-              (allow the local-network permission if your browser asks).{" "}
+              Real time needs the free companion on your gaming PC ({companionDownload.label}).
+              Download, unpack, run <b>{companionDownload.start}</b> — this page connects by
+              itself.{" "}
               <Link
                 href="https://github.com/maksimts-kool/scrshift2"
                 target="_blank"
                 rel="noreferrer"
               >
-                Source code here
+                Source
               </Link>
-              .
             </Alert>
           )}
           {realtime && rtOffered && (
@@ -1170,18 +1340,13 @@ export default function App() {
             <Paper variant="outlined" sx={{ p: 6, textAlign: "center", color: "text.secondary" }}>
               <TrainIcon sx={{ fontSize: 48, mb: 1 }} />
               <Typography>
-                Pick an operator and shift length, then generate your first shift. Each leg ends
-                where the next one begins — reverse at the terminus and keep driving.
+                Pick an operator and length, then generate a shift.
               </Typography>
             </Paper>
           )}
 
           <Typography variant="caption" color="text.secondary" sx={{ textAlign: "center" }}>
-            Fan-made tool for Stepford County Railway on Roblox. Route data scraped from the{" "}
-            <Link href={data.source} target="_blank" rel="noreferrer">
-              SCR Unofficial Wiki
-            </Link>{" "}
-            on {scraped}. Run <code>npm run scrape</code> to refresh. Not affiliated with SCR.
+            Fan-made, not affiliated with SCR.
           </Typography>
         </Stack>
       </Container>

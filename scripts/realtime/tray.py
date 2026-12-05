@@ -500,7 +500,7 @@ class Tray:
         return False
 
     def open_site(self):
-        self.open_uri(SITE)
+        self.open_uri(SITE.rstrip("/") + "/realtime")
 
     @staticmethod
     def open_uri(uri):

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateShift, TURNAROUND_MIN } from "../src/lib/generator.ts";
+import { parseShiftId, shiftFromId, shiftId } from "../src/lib/shiftId.ts";
 import type { RoutesData } from "../src/types.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -98,6 +99,34 @@ for (const t of data.trains) {
     );
   }
 }
+
+// Shift links: /realtime/<id> must rebuild exactly the generated shift.
+let links = 0;
+for (let i = 0; i < 500; i++) {
+  const op = data.operators[i % data.operators.length].name;
+  const s = generateShift(data, { operator: op, mode: "legs", target: 1 + (i % 12) });
+  if (!s) continue;
+  links++;
+  const id = shiftId(s);
+  const back = shiftFromId(data, id, s.train);
+  assert(back != null, `link ${id} did not rebuild`);
+  if (!back) continue;
+  assert(shiftId(back) === id, `link ${id} rebuilt as ${shiftId(back)}`);
+  assert(JSON.stringify(back) === JSON.stringify(s), `link ${id} rebuilt a different shift`);
+}
+// malformed or broken chains are refused rather than half-built
+assert(parseShiftId("112-x") === null, "parseShiftId accepted junk");
+assert(shiftFromId(data, "999", null) === null, "unknown route accepted");
+{
+  const s = generateShift(data, { operator: data.operators[0].name, mode: "legs", target: 3 });
+  if (s && s.legs.length > 1) {
+    const flipped = shiftId(s).split("-").map((p, i) => (i === 1 ? (p.endsWith("r") ? p.slice(0, -1) : p + "r") : p));
+    const b = shiftFromId(data, flipped.join("-"), null);
+    // flipping a leg's direction only survives when the route is a loop
+    assert(b == null || s.legs[1].from === s.legs[1].to, "broken chain accepted");
+  }
+}
+console.log(`shift links: ${links} round-tripped`);
 
 console.log(
   `1000 shifts, ${legsTotal} legs, ${fails} assertion failures, ` +

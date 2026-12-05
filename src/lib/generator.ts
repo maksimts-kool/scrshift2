@@ -200,19 +200,10 @@ export function generateShift(data: RoutesData, opts: ShiftOptions): Shift | nul
       trains = intersect(trains, route.allowedTrains);
     }
 
-    const calls = buildLegCalls(route, reversed);
-    const durationMin = calls[calls.length - 1].minutesIntoLeg;
     if (legs.length > 0) clock += turnaroundMin;
-    legs.push({
-      route,
-      reversed,
-      from: reversed ? route.destination : route.origin,
-      to: reversed ? route.origin : route.destination,
-      departOffsetMin: clock,
-      durationMin,
-      calls,
-    });
-    clock += durationMin;
+    const leg = makeLeg(route, reversed, clock);
+    legs.push(leg);
+    clock += leg.durationMin;
     station = reversed ? route.origin : route.destination;
     prevCode = route.code;
   }
@@ -220,16 +211,83 @@ export function generateShift(data: RoutesData, opts: ShiftOptions): Shift | nul
   if (legs.length === 0) return null;
 
   const roster = [...trains];
+  // the picked train if one was requested, else any that works every leg
+  const train = wantTrain ?? (roster.length > 0 ? pick(roster) : null);
+  return assembleShift(opts.operator, legs, roster, train, turnaroundMin);
+}
+
+/** one leg of `route` driven in the given direction, departing at `departOffsetMin` */
+function makeLeg(route: Route, reversed: boolean, departOffsetMin: number): ShiftLeg {
+  const calls = buildLegCalls(route, reversed);
   return {
-    operator: opts.operator,
-    // the picked train if one was requested, else any that works every leg
-    train: wantTrain ?? (roster.length > 0 ? pick(roster) : null),
+    route,
+    reversed,
+    from: reversed ? route.destination : route.origin,
+    to: reversed ? route.origin : route.destination,
+    departOffsetMin,
+    durationMin: calls[calls.length - 1].minutesIntoLeg,
+    calls,
+  };
+}
+
+function assembleShift(
+  operator: string,
+  legs: ShiftLeg[],
+  roster: string[],
+  train: string | null,
+  turnaroundMin: number,
+): Shift {
+  const last = legs[legs.length - 1];
+  return {
+    operator,
+    train,
     trainOptions: roster.length,
     trainRoster: roster,
     legs,
     turnaroundMin,
-    totalMin: clock,
+    totalMin: last.departOffsetMin + last.durationMin,
     totalPoints: legs.reduce((s, l) => s + l.route.points, 0),
     totalXp: legs.reduce((s, l) => s + l.route.xp, 0),
   };
+}
+
+/** a leg as a shift link stores it: which route, which way */
+export interface LegRef {
+  code: string;
+  reversed: boolean;
+}
+
+/**
+ * Rebuild a shift from its legs (see shiftId.ts) — the same timings the
+ * generator produced. Null when the chain no longer holds: an unknown route,
+ * mixed operators, or a leg not starting where the last one ended (e.g. after
+ * a wiki rescrape changed things).
+ */
+export function buildShift(
+  data: RoutesData,
+  refs: LegRef[],
+  train: string | null = null,
+): Shift | null {
+  if (refs.length === 0 || refs.length > MAX_LEGS) return null;
+  const byCode = new Map(data.routes.map((r) => [r.code, r]));
+  const legs: ShiftLeg[] = [];
+  let clock = 0;
+  let trains: Set<string> | null = null;
+  for (const ref of refs) {
+    const route = byCode.get(ref.code);
+    if (!route) return null;
+    if (legs.length > 0) {
+      const prev = legs[legs.length - 1];
+      if (route.operator !== prev.route.operator) return null;
+      clock += TURNAROUND_MIN;
+    }
+    const leg = makeLeg(route, ref.reversed, clock);
+    if (legs.length > 0 && leg.from !== legs[legs.length - 1].to) return null;
+    legs.push(leg);
+    clock += leg.durationMin;
+    trains = trains ? intersect(trains, route.allowedTrains) : new Set(route.allowedTrains);
+  }
+  const roster = [...(trains ?? [])];
+  const picked = train && roster.includes(train) ? train : (roster[0] ?? null);
+  return assembleShift(legs[0].route.operator, legs, roster, picked, TURNAROUND_MIN);
 }
