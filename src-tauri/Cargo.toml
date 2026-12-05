@@ -1,6 +1,6 @@
 [package]
 name = "scrshift2"
-version = "3.0.0"
+version = "4.0.0"
 description = "SCR Virtual Shift Generator: shift planner and real-time tracker for Stepford County Railway"
 repository = "https://github.com/maksimts-kool/scrshift2"
 edition = "2021"
