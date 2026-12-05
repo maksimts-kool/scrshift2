@@ -1,55 +1,34 @@
-#!/usr/bin/env node
-// One-command release of the SCR Shift Helper (helper/), the desktop
-// companion. The website isn't released here: Vercel deploys it from main.
+// One-command companion release:
 //
-//   npm run release                    release the version in the helper's
-//                                      Cargo.toml if it isn't out yet, else the
-//                                      next minor one (5.0 -> 5.1)
-//   npm run release -- 3.2             release that version
-//   npm run release -- --major         next major version (3.1 -> 4.0)
+//   npm run release                    release the version in realtime/version.mjs,
+//                                      or the next minor one (2.1 -> 2.2) if that
+//                                      is already released
+//   npm run release -- 3.0             release that version
+//   npm run release -- --major         next major version (2.4 -> 3.0)
 //
+//   --platforms windows,linux          which builds to publish (default: both)
 //   --notes "text"                     release notes (default: commit subjects
-//                                      since the last release)
-//   --dry-run                          check and show what would happen; changes
+//                                      since the last companion release)
+//   --draft                            publish as a draft, to check before going live
+//   --dry-run                          build and show what would happen; changes
 //                                      nothing in git or on GitHub
-//   --skip-tests                       don't run the tests first
+//   --skip-tests                       don't run `npm test` first
 //
-// Versions have two parts, MAJOR.MINOR ("5.1"): that's the tag (v5.1), the
-// release name and what the helper shows. Cargo and Tauri only accept
-// three-part versions, so the files carry it as MAJOR.MINOR.0.
-//
-// It sets the version in helper/src-tauri/Cargo.toml (tauri.conf.json reads
-// it from there), runs the tests and the route-data check, commits
-// "Release vX.Y", tags vX.Y with the notes and pushes both. The push starts
-// .github/workflows/release.yml, which builds the helper for Windows, Linux
-// and macOS, signs the updates and publishes the GitHub release that the
-// helper's updater reads. Needs a clean working tree on main, up to date with
-// origin, and the GitHub CLI (`gh`) signed in.
+// It sets COMPANION_VERSION, runs the tests, builds every platform's archive
+// (scripts/package-companion.mjs), commits "Release companion vX.Y", tags
+// companion-vX.Y, pushes both, and creates the GitHub release
+// "vX.Y (Windows, Linux)" with the archives attached. Needs a clean working
+// tree on main, up to date with origin, and the GitHub CLI (`gh`) signed in.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
-// rustup puts cargo in ~/.cargo/bin, which a shell only has on PATH once
-// ~/.cargo/env is sourced: add it, so the Rust tests run either way
-{
-  const cargoBin = path.join(process.env.CARGO_HOME || path.join(os.homedir(), ".cargo"), "bin");
-  const dirs = (process.env.PATH ?? "").split(path.delimiter);
-  if (fs.existsSync(cargoBin) && !dirs.includes(cargoBin)) {
-    process.env.PATH = [...dirs, cargoBin].join(path.delimiter);
-  }
-}
+import { COMPANION_VERSION, PLATFORMS, archiveName } from "./realtime/version.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const versionFile = path.join(root, "scripts", "realtime", "version.mjs");
 const BRANCH = "main";
-const HELPER = path.join("helper", "src-tauri");
-const files = {
-  cargo: path.join(root, HELPER, "Cargo.toml"),
-  cargoLock: path.join(root, HELPER, "Cargo.lock"),
-};
-/** the package name in Cargo.toml / Cargo.lock */
-const CRATE = "scrshift-helper";
 
 // ---------- arguments ----------
 
@@ -69,9 +48,17 @@ const option = (name) => {
   return v;
 };
 const dryRun = flag("--dry-run");
+const draft = flag("--draft");
 const skipTests = flag("--skip-tests");
 const major = flag("--major");
 const notesArg = option("--notes");
+const platforms = (option("--platforms") ?? Object.keys(PLATFORMS).join(","))
+  .split(",")
+  .map((p) => p.trim().toLowerCase())
+  .filter(Boolean);
+for (const p of platforms) {
+  if (!PLATFORMS[p]) die(`unknown platform "${p}" (use ${Object.keys(PLATFORMS).join(", ")})`);
+}
 const unknown = args.filter((a) => a.startsWith("--"));
 if (unknown.length) die(`unknown option ${unknown.join(" ")}`);
 if (args.length > 1) die(`one version at most, got ${args.join(" ")}`);
@@ -89,7 +76,7 @@ function sh(cmd, cmdArgs, { ok = false, show = false } = {}) {
     cwd: root,
     encoding: "utf8",
     stdio: show ? "inherit" : ["ignore", "pipe", "pipe"],
-    shell: process.platform === "win32" && (cmd === "npm" || cmd === "npx"),
+    shell: process.platform === "win32" && cmd === "npm",
   });
   if (res.error) {
     if (ok) return null;
@@ -103,20 +90,16 @@ function sh(cmd, cmdArgs, { ok = false, show = false } = {}) {
 }
 
 const step = (msg) => console.log(`\n> ${msg}`);
-/** what releases are called: MAJOR.MINOR */
-const VERSION = /^\d+\.\d+$/;
-/** how Cargo.toml carries a version: MAJOR.MINOR.0 */
-const FILE_VERSION = /^(\d+\.\d+)\.0$/;
 const parse = (v) => v.split(".").map(Number);
 const compare = (a, b) => {
   const [pa, pb] = [parse(a), parse(b)];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] ?? 0) - (pb[i] ?? 0);
     if (d) return Math.sign(d);
   }
   return 0;
 };
-const tagOf = (v) => `v${v}`;
+const tagOf = (v) => `companion-v${v}`;
 
 // ---------- checks ----------
 
@@ -131,114 +114,119 @@ sh("git", ["fetch", "--tags", "--quiet", "origin"]);
 const behind = sh("git", ["rev-list", "--count", `HEAD..origin/${BRANCH}`], { ok: true });
 if (behind && behind !== "0" && !dryRun) die(`${BRANCH} is ${behind} commit(s) behind origin: pull first`);
 
-const released = sh("git", ["tag", "--list", "v*"])
+const released = sh("git", ["tag", "--list", "companion-v*"])
   .split("\n")
-  .map((t) => t.replace(/^v/, ""))
-  .filter((v) => VERSION.test(v))
+  .map((t) => t.replace(/^companion-v/, ""))
+  .filter((v) => /^\d+(\.\d+)*$/.test(v))
   .sort(compare);
 const lastReleased = released.at(-1) ?? null;
 
 // ---------- version ----------
 
-const cargoVersion = /^version\s*=\s*"([^"]*)"/m.exec(fs.readFileSync(files.cargo, "utf8"))?.[1] ?? "";
-const current = FILE_VERSION.exec(cargoVersion)?.[1];
-if (!current) die(`${HELPER}/Cargo.toml version "${cargoVersion}" should be MAJOR.MINOR.0`);
-
 let version = args[0]?.replace(/^v/, "") ?? null;
 if (version) {
-  if (!VERSION.test(version)) die(`versions have two parts, like 3.1 (got ${version})`);
+  if (!/^\d+\.\d+$/.test(version)) die(`versions have two parts, like 2.1 (got ${version})`);
 } else {
-  const base = lastReleased && compare(lastReleased, current) > 0 ? lastReleased : current;
-  const unreleased = !released.includes(current) && base === current;
-  const [ma, mi] = parse(base);
+  const unreleased =
+    /^\d+\.\d+$/.test(COMPANION_VERSION) &&
+    !released.includes(COMPANION_VERSION) &&
+    (!lastReleased || compare(COMPANION_VERSION, lastReleased) > 0);
+  const base = lastReleased && compare(lastReleased, COMPANION_VERSION) > 0 ? lastReleased : COMPANION_VERSION;
+  const [ma, mi = 0] = parse(base);
   if (major) version = `${ma + 1}.0`;
-  else if (unreleased) version = current; // set by hand, not out yet
+  else if (unreleased) version = COMPANION_VERSION; // set by hand, not out yet
   else version = `${ma}.${mi + 1}`;
 }
-const fileVersion = `${version}.0`;
 if (released.includes(version)) die(`${tagOf(version)} already exists`);
 if (lastReleased && compare(version, lastReleased) <= 0) {
   die(`v${version} isn't newer than the last release, v${lastReleased}`);
 }
 const tag = tagOf(version);
-console.log(`  release v${version}, tag ${tag}${lastReleased ? ` (last: v${lastReleased})` : ""}`);
+const title = `v${version} (${Object.keys(PLATFORMS)
+  .filter((p) => platforms.includes(p))
+  .map((p) => PLATFORMS[p].label)
+  .join(", ")})`;
+console.log(`  release ${title}, tag ${tag}${lastReleased ? ` (last: v${lastReleased})` : ""}`);
 
 // ---------- notes ----------
 
 let notes = notesArg;
 if (!notes) {
-  // what changed in the helper; website-only commits ship through Vercel
   const range = lastReleased ? [`${tagOf(lastReleased)}..HEAD`] : ["-n", "30", "HEAD"];
-  const subjects = (
-    sh("git", ["log", "--no-merges", "--format=%s", ...range, "--", "helper"], { ok: true }) ?? ""
-  )
+  const subjects = (sh("git", ["log", "--no-merges", "--format=%s", ...range], { ok: true }) ?? "")
     .split("\n")
-    .filter((s) => s && !/^Release (companion )?v/.test(s));
+    .filter((s) => s && !/^Release companion v/.test(s));
   notes = subjects.length ? subjects.map((s) => `- ${s}`).join("\n") : "- Maintenance release";
 }
+const downloads = platforms
+  .map((p) => `- **${PLATFORMS[p].label}**: \`${archiveName(p, version)}\``)
+  .join("\n");
+const body = `${notes}\n\n### Download\n${downloads}\n\nUnpack it and run the start script; see README.txt inside. Updating: quit the old companion, unpack the new one over (or next to) it, start it.`;
 
-// ---------- version files ----------
+// ---------- build ----------
 
-/** every file this release changes, as it was, so any failure puts it back */
-const originals = new Map();
-let committed = false;
+// until the release commit exists, any exit puts version.mjs back as it was
+const originalVersionFile = fs.readFileSync(versionFile, "utf8");
+let keepVersionFile = false;
 process.on("exit", () => {
-  if (committed) return;
-  for (const [file, text] of originals) fs.writeFileSync(file, text);
+  if (!keepVersionFile && fs.readFileSync(versionFile, "utf8") !== originalVersionFile) {
+    fs.writeFileSync(versionFile, originalVersionFile);
+  }
 });
-function rewrite(file, edit) {
-  if (!fs.existsSync(file)) return;
-  const before = fs.readFileSync(file, "utf8");
-  const after = edit(before);
-  if (after === before) return;
-  if (!originals.has(file)) originals.set(file, before);
-  fs.writeFileSync(file, after);
+{
+  if (version !== COMPANION_VERSION) {
+    step(`Setting COMPANION_VERSION to ${version}`);
+    const next = originalVersionFile.replace(
+      /export const COMPANION_VERSION = "[^"]*";/,
+      `export const COMPANION_VERSION = "${version}";`,
+    );
+    if (next === originalVersionFile) die("couldn't find COMPANION_VERSION in version.mjs");
+    fs.writeFileSync(versionFile, next);
+  }
+
+  if (!skipTests) {
+    step("Running tests");
+    sh("npm", ["test", "--silent"], { show: true });
+  }
+
+  step(`Building ${platforms.join(", ")}`);
+  // a fresh process, so it reads the new version.mjs
+  sh(process.execPath, [path.join(root, "scripts", "package-companion.mjs"), ...platforms], { show: true });
+  const assets = platforms.map((p) => path.join(root, "dist-companion", archiveName(p, version)));
+  for (const a of assets) if (!fs.existsSync(a)) die(`build didn't produce ${a}`);
+
+  if (dryRun) {
+    console.log(`\nDry run: built ${assets.map((a) => path.basename(a)).join(", ")}.`);
+    console.log(`Would commit, tag ${tag}, push, and publish "${title}"${draft ? " as a draft" : ""} with notes:\n`);
+    console.log(body);
+    process.exit(0);
+  }
+
+  step(`Committing and tagging ${tag}`);
+  if (version !== COMPANION_VERSION) {
+    sh("git", ["add", versionFile]);
+    sh("git", ["commit", "--quiet", "-m", `Release companion v${version}`]);
+  }
+  keepVersionFile = true;
+  sh("git", ["tag", "-a", tag, "-m", `Companion v${version}`]);
+
+  step("Pushing");
+  sh("git", ["push", "--quiet", "origin", BRANCH, tag], { show: true });
+
+  step("Publishing the GitHub release");
+  const notesFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "scr-release-")), "notes.md");
+  fs.writeFileSync(notesFile, body);
+  const url = sh("gh", [
+    "release",
+    "create",
+    tag,
+    ...assets,
+    "--verify-tag",
+    "--title",
+    title,
+    "--notes-file",
+    notesFile,
+    ...(draft ? ["--draft"] : ["--latest"]),
+  ]);
+  console.log(`\nReleased ${title}: ${url}`);
 }
-
-if (version !== current) {
-  step(`Setting the version to ${version}`);
-  rewrite(files.cargo, (t) => t.replace(/^(version\s*=\s*)"[^"]*"/m, `$1"${fileVersion}"`));
-  rewrite(files.cargoLock, (t) =>
-    t.replace(
-      new RegExp(`(\\[\\[package\\]\\]\\nname = "${CRATE}"\\nversion = )"[^"]*"`),
-      `$1"${fileVersion}"`,
-    ),
-  );
-}
-
-// ---------- checks before tagging ----------
-
-step("Checking the route data");
-sh(process.execPath, [path.join(root, "scripts", "package-data.mjs")], { show: true });
-
-if (!skipTests) {
-  step("Running tests");
-  sh("npm", ["test", "--silent"], { show: true });
-}
-
-if (dryRun) {
-  console.log(`\nDry run: would commit "Release v${version}", tag ${tag}, and push.`);
-  console.log("GitHub Actions would then build the helper for Windows, Linux and macOS and publish with notes:\n");
-  console.log(notes);
-  process.exit(0);
-}
-
-// ---------- commit, tag, push ----------
-
-step(`Committing and tagging ${tag}`);
-if (originals.size) {
-  sh("git", ["add", ...originals.keys()]);
-  sh("git", ["commit", "--quiet", "-m", `Release v${version}`]);
-}
-committed = true;
-// the tag message becomes the release notes (release.yml reads it)
-sh("git", ["tag", "-a", tag, "-m", `v${version}\n\n${notes}`]);
-
-step("Pushing");
-sh("git", ["push", "--quiet", "origin", BRANCH, tag], { show: true });
-
-const repo = sh("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { ok: true });
-console.log(
-  `\nTagged ${tag}. GitHub Actions is building the helper now; the release appears when every platform is done` +
-    (repo ? `:\n  https://github.com/${repo}/actions` : "."),
-);

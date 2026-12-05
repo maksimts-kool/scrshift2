@@ -1,17 +1,15 @@
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { scrRealtimePlugin } from './scripts/realtime/vite-plugin.mjs'
 
-// The website (deployed on Vercel). Real time talks to the SCR Shift Helper
-// on http://127.0.0.1:8788 (helper/), which only accepts this dev server's
-// origin in its debug builds, so keep the port.
+// https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), scrRealtimePlugin()],
   server: {
-    port: 5173,
-    strictPort: true,
     watch: {
-      // the helper is a separate Rust app
-      ignored: ["**/helper/**"],
+      // Chrome holds locks inside the real-time session profile; watching it
+      // crashes the dev server (EBUSY) and it's not source anyway.
+      ignored: ['**/.scr-session/**'],
     },
   },
-});
+})

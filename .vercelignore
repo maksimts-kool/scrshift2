@@ -2,6 +2,6 @@
 node_modules
 dist
 
-# the desktop helper and the tests aren't part of the website
-helper
-tests
+# persistent Chrome profile for the real-time companion — locked while Chrome
+# runs (EBUSY on upload) and must never leave this machine anyway
+.scr-session
