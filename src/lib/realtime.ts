@@ -1,4 +1,5 @@
 import type { Shift, ShiftLeg, Train } from "../types";
+import { TURNAROUND_MIN } from "./generator.ts";
 
 /**
  * Client + pure logic for real-time mode. A companion (scripts/realtime/)
@@ -717,8 +718,8 @@ export function activityFromFeed(feed: LogFeed, shift: Shift, live: LiveShift): 
 
 // ---------- estimation for pending legs ----------
 
-/** minutes between legs assumed in real-time mode (SCR has no turnaround) */
-export const RT_TURNAROUND_MIN = 1;
+/** minutes between legs assumed in real-time mode — same as the planner */
+export const RT_TURNAROUND_MIN = TURNAROUND_MIN;
 /** lead time before the first leg while waiting for the player to sign on */
 export const RT_SIGNON_LEAD_MIN = 3;
 

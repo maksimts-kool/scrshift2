@@ -25,7 +25,7 @@ Built with React + Vite + TypeScript + Material UI.
 - Optionally pin the **sign-on station**; otherwise the shift starts anywhere on the operator's network.
 - Next leg must depart from the terminus where the previous leg ended. The same route is only run back when nothing else leaves the station (dead-end termini).
 - **One train for the whole shift**: every leg is restricted to routes the running train is allowed on (parsed from each route's `rolling_stock` — some routes are exclusive to certain classes or bar longer/double variants). The driver signs off if no onward route fits the train.
-- **Turnaround** between legs is an adjustable layover (0–10 min). It's realism flavor, not a game rule — SCR has no enforced turnaround; drivers terminate and take up the next service almost immediately.
+- **Turnaround** between legs is fixed at **1 min**. SCR has no enforced turnaround: you terminate, pick "Change route" and take the next service from the same platform straight away, so the only gap is loading passengers. Real-time mode assumes the same.
 - Each leg shows every calling point with times as minutes from sign-on (`+h:mm`), taken from the wiki's per-station cumulative timings. The planner has no clock: start, end and running late only exist in Real-time mode.
 
 ## Real-time mode

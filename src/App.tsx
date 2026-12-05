@@ -39,9 +39,8 @@ import rawData from "./data/routes.json";
 import { routeOverrides } from "./data/route-overrides";
 import { applyRouteOverrides } from "./lib/overrides";
 import type { RoutesData, Shift, ShiftLeg, Train } from "./types";
-import { TURNAROUND_MIN, generateShift } from "./lib/generator";
+import { generateShift } from "./lib/generator";
 import {
-  RT_TURNAROUND_MIN,
   advanceLiveShift,
   estimateLegStarts,
   initialLiveShift,
@@ -770,7 +769,6 @@ export default function App() {
   const [mode, setMode] = useState<"legs" | "minutes">("minutes");
   const [legsTarget, setLegsTarget] = useState(4);
   const [minutesTarget, setMinutesTarget] = useState(90);
-  const [turnaroundMin, setTurnaroundMin] = useState(TURNAROUND_MIN);
   const [startStation, setStartStation] = useState<string | null>(null);
   const [desiredTrain, setDesiredTrain] = useState<string | null>(null);
   const [shift, setShift] = useState<Shift | null>(null);
@@ -885,8 +883,6 @@ export default function App() {
       operator: op,
       mode,
       target: mode === "legs" ? legsTarget : minutesTarget,
-      // SCR has no real turnaround; in real-time mode assume near-instant
-      turnaroundMin: realtime ? RT_TURNAROUND_MIN : turnaroundMin,
       // A specific sign-on station only makes sense with a specific operator.
       startStation: randomOperator ? null : startStation,
       train: desiredTrain,
@@ -956,8 +952,7 @@ export default function App() {
                     Follows your actual driving from the train announcements SCR writes to the
                     Roblox log on your PC. On a live leg, green times
                     are still to come, orange means running late, blue means already passed.
-                    Start, end and running late come from reality, and so does turnaround, so
-                    that control is disabled.
+                    Start, end and running late come from reality.
                     Times shown in UK time.
                     {!rtOffered &&
                       " Needs the companion app running on this PC — see the instructions below."}
@@ -1050,36 +1045,6 @@ export default function App() {
                 />
               )}
             </Box>
-            {!realtime && (
-              <>
-                <Typography variant="overline" color="text.secondary" sx={{ display: "block" }}>
-                  Turnaround at each terminus
-                </Typography>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ display: "block", mb: 0.5 }}
-                >
-                  Layover added when changing ends. SCR has none — it's realism flavor.
-                </Typography>
-                <Box sx={{ px: 1, mb: 3 }}>
-                  <Slider
-                    value={turnaroundMin}
-                    onChange={(_, v) => setTurnaroundMin(v as number)}
-                    min={0}
-                    max={10}
-                    step={1}
-                    valueLabelDisplay="auto"
-                    valueLabelFormat={(v) => (v === 0 ? "none" : `${v} min`)}
-                    marks={[
-                      { value: 0, label: "0" },
-                      { value: 4, label: "4" },
-                      { value: 10, label: "10" },
-                    ]}
-                  />
-                </Box>
-              </>
-            )}
             <Typography variant="overline" color="text.secondary" sx={{ display: "block" }}>
               Sign on at
             </Typography>

@@ -1,11 +1,12 @@
 import type { LegCall, Route, RoutesData, Shift, ShiftLeg } from "../types";
 
 /**
- * Default minutes to change ends / prepare the train between legs. Not a game
- * rule — SCR has no enforced turnaround (drivers terminate and take up the next
- * service near-instantly) — so this is realism flavor and is user-configurable.
+ * Minutes between legs at each terminus. SCR has no enforced turnaround: you
+ * terminate, pick "Change route" and take the next service from the same
+ * platform straight away, so the only gap is loading passengers at the first
+ * stop — about a minute. Real-time mode assumes the same.
  */
-export const TURNAROUND_MIN = 4;
+export const TURNAROUND_MIN = 1;
 /** hard cap so a pathological duration target can never loop forever */
 const MAX_LEGS = 40;
 
@@ -13,7 +14,7 @@ export interface ShiftOptions {
   operator: string;
   mode: "legs" | "minutes";
   target: number;
-  /** layover added to the clock at each terminus; defaults to TURNAROUND_MIN */
+  /** minutes added at each terminus; defaults to TURNAROUND_MIN (tests only) */
   turnaroundMin?: number;
   /** force the shift to sign on at this station; null/undefined = anywhere */
   startStation?: string | null;
