@@ -149,7 +149,12 @@ export type Activity = {
 } & (
   | { state: "offline" | "unknown" }
   | { state: "other-role"; role: string; description: string }
-  | { state: "driving"; service: SiteService }
+  | {
+      state: "driving";
+      service: SiteService;
+      /** the live leg's train was misidentified: swap this service in, don't close the leg */
+      relock?: boolean;
+    }
 );
 
 // ---------- companion API client ----------
@@ -336,6 +341,12 @@ export function advanceLiveShift(
 
   const s = activity.service;
   const key = serviceKey(s);
+
+  if (liveIdx >= 0 && activity.relock && matchesLeg(s, shift, liveIdx)) {
+    legs[liveIdx].service = s;
+    if (serviceFinished(s)) legs[liveIdx].status = "done";
+    return { legs, offPlan, idleState, idleDescription };
+  }
 
   if (liveIdx >= 0 && legs[liveIdx].service && serviceKey(legs[liveIdx].service) === key) {
     // still on the live leg — refresh its snapshot
@@ -665,24 +676,71 @@ export function serviceFromJourney(
  * reversing onto the next leg), else the best-fitting journey for the next
  * leg still to drive. "unknown" = in game, but nothing fits the plan yet.
  */
+/**
+ * A shift is driven in one train, so once a leg has been, the next one comes
+ * from that train — it reverses at the terminus and carries on, keeping its
+ * id. Other players' trains to the same terminus are only considered once the
+ * shift's train has been silent this long (despawned, or the player respawned
+ * in a new one).
+ */
+const SAME_TRAIN_MS = 5 * 60_000;
+
+/** the train the legs before `idx` were driven in, and when its last leg began */
+function shiftTrain(
+  live: LiveShift,
+  idx: number,
+  byId: Map<string, LogJourney>,
+): { trainId: string; sinceMs: number } | null {
+  for (let i = idx - 1; i >= 0; i--) {
+    const prev = byId.get(live.legs[i].service?.trainId ?? "");
+    if (prev) return { trainId: prev.trainId, sinceMs: Date.parse(prev.firstAt) };
+  }
+  return null;
+}
+
+/** newest journey of `trainId` begun after `sinceMs` that fits `leg` */
+function laterJourneyOf(
+  feed: LogFeed,
+  trainId: string,
+  sinceMs: number,
+  leg: ShiftLeg,
+): LogJourney | null {
+  const fits = feed.trains.filter(
+    (j) =>
+      j.trainId === trainId &&
+      Date.parse(j.firstAt) > sinceMs &&
+      journeyFitsLeg(j, leg, feed.boards) > 0,
+  );
+  return fits.at(-1) ?? null;
+}
+
 export function activityFromFeed(feed: LogFeed, shift: Shift, live: LiveShift): Activity {
   const capturedAt = feed.capturedAt;
   if (!feed.inGame) return { state: "offline", capturedAt };
-  const driving = (service: SiteService): Activity => ({ state: "driving", service, capturedAt });
+  const driving = (service: SiteService, relock = false): Activity => ({
+    state: "driving",
+    service,
+    capturedAt,
+    ...(relock && { relock }),
+  });
   const byId = new Map(feed.trains.map((j) => [j.id, j]));
+  const nowMs = Date.parse(capturedAt);
 
   const liveIdx = live.legs.findIndex((l) => l.status === "live");
   if (liveIdx >= 0) {
     const cur = byId.get(live.legs[liveIdx].service?.trainId ?? "");
     if (cur) {
+      // locked onto someone else's train while the shift's own train has
+      // since started this leg: switch to the right one
+      const own = shiftTrain(live, liveIdx, byId);
+      if (own && own.trainId !== cur.trainId) {
+        const mine = laterJourneyOf(feed, own.trainId, own.sinceMs, shift.legs[liveIdx]);
+        if (mine) return driving(serviceFromJourney(shift.legs[liveIdx], mine, feed.boards), true);
+      }
       const nextLeg = shift.legs[liveIdx + 1];
       if (nextLeg) {
-        const newer = feed.trains
-          .filter((j) => j.trainId === cur.trainId && Date.parse(j.firstAt) > Date.parse(cur.firstAt))
-          .at(-1);
-        if (newer && journeyFitsLeg(newer, nextLeg, feed.boards) > 0) {
-          return driving(serviceFromJourney(nextLeg, newer, feed.boards));
-        }
+        const newer = laterJourneyOf(feed, cur.trainId, Date.parse(cur.firstAt), nextLeg);
+        if (newer) return driving(serviceFromJourney(nextLeg, newer, feed.boards));
       }
       return driving(serviceFromJourney(shift.legs[liveIdx], cur, feed.boards));
     }
@@ -693,19 +751,19 @@ export function activityFromFeed(feed: LogFeed, shift: Shift, live: LiveShift): 
   const leg = shift.legs[curIdx];
   const used = new Set(live.legs.map((l) => l.service?.trainId).filter(Boolean));
   // only journeys that began after the previous leg's
-  let sinceMs = -Infinity;
-  for (let i = curIdx - 1; i >= 0; i--) {
-    const prev = byId.get(live.legs[i].service?.trainId ?? "");
-    if (prev) {
-      sinceMs = Date.parse(prev.firstAt);
-      break;
-    }
-  }
-  const nowMs = Date.parse(capturedAt);
+  const own = shiftTrain(live, curIdx, byId);
+  const sinceMs = own?.sinceMs ?? -Infinity;
+  // still hearing the shift's train: the next leg can only be it
+  const ownHeard =
+    own != null &&
+    feed.trains.some(
+      (j) => j.trainId === own.trainId && nowMs - Date.parse(j.lastAt) <= SAME_TRAIN_MS,
+    );
   let best: LogJourney | null = null;
   let bestScore = 0;
   for (const j of feed.trains) {
     if (used.has(j.id) || Date.parse(j.firstAt) <= sinceMs) continue;
+    if (ownHeard && j.trainId !== own.trainId) continue;
     // a run that already finished a while ago is history, not the player
     const finished = j.events.some((e) => e.kind === "at" && sameStation(e.station, leg.to));
     if (finished && nowMs - Date.parse(j.lastAt) > 2 * 60_000) continue;

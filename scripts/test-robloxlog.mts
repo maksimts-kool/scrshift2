@@ -109,13 +109,13 @@ const LOG = [
 
 // ---- folding into journeys ----
 
-function feedUpTo(n: number): LogFeed {
+function feedUpTo(n: number, log = LOG): LogFeed {
   const st = createLogState();
-  for (const line of LOG.slice(0, n)) {
+  for (const line of log.slice(0, n)) {
     const e = parseLogLine(line);
     if (e) applyEvent(st, e);
   }
-  const lastAt = Date.parse(LOG[n - 1].slice(0, 24));
+  const lastAt = Date.parse(log[n - 1].slice(0, 24));
   return snapshot(st, { mtimeMs: lastAt, nowMs: lastAt + 1000 }) as LogFeed;
 }
 
@@ -248,6 +248,55 @@ const shift: Shift = {
   const far: Shift = { ...shift, legs: [farLeg] };
   const act = activityFromFeed(feedUpTo(LOG.length), far, initialLiveShift(far));
   eq(act.state, "unknown", "approach-only stranger is not the player");
+}
+
+{
+  // Reversal gap (seen live, 5 Dec 2026): the player terminates leg 1 at
+  // Stepford Central and takes two minutes to depart on leg 2. Meanwhile a
+  // stranger heading for leg 2's terminus was heard mid-route — it must not
+  // be taken for the player, whose own train is still right there.
+  const STRANGER = "294ae1aa-0000-4000-8000-000000000000";
+  const LOG2 = [
+    LOG[0],
+    out("19:29:00.000", "[SCR_SETUP]: Initialisation Started"),
+    onboard("19:30:16.000", ME, "ThisIs/Northshore/./TrainFor/Stepford Central/./NextStation/Leighton City"),
+    onboard("19:30:50.000", ME, "TrainToE/Stepford Central/./CallingAt/Leighton City/,/And/Stepford Central/./NextStation/Leighton City"),
+    onboard("19:42:04.000", ME, "ThisIs/Leighton City/./TrainFor/Stepford Central/./NextStation/Stepford Central"),
+    onboard("19:42:22.000", STRANGER, "ThisIs/Leighton City/./TrainFor/Llyn-by-the-Sea/./NextStation/Westwyvern"),
+    onboard("19:42:42.000", ME, "TrainToE/Stepford Central/./NextStation/Stepford Central"),
+    onboard("19:55:01.000", ME, "Approaching/Stepford Central/FinishesJourney/./MindTheGap"),
+    onboard("19:56:12.000", ME, "ThisIs/Stepford Central/./TerminatesThankyou"),
+    onboard("19:58:16.000", ME, "TrainToE/Llyn-by-the-Sea/./CallingAt/Benton/,/Leighton City/,/Westwyvern/,/And/Llyn-by-the-Sea/./NextStation/Benton"),
+  ].map((l) => l.replace("2026-12-03T", "2026-12-05T"));
+  const rev: Shift = {
+    ...shift,
+    legs: [
+      mkLeg("R077", ["Northshore", "Leighton City", "Stepford Central"], [0, 12, 25]),
+      mkLeg("R078", ["Stepford Central", "Benton", "Leighton City", "Westwyvern", "Llyn-by-the-Sea"], [0, 5, 10, 16, 21]),
+    ],
+  };
+  let live: LiveShift = initialLiveShift(rev);
+  const step = (n: number) => {
+    live = advanceLiveShift(live, rev, activityFromFeed(feedUpTo(n, LOG2), rev, live));
+  };
+  for (let n = 3; n <= LOG2.length - 1; n++) step(n);
+  step(LOG2.length - 1); // a poll in the gap, after leg 1 has closed
+  eq(live.legs.map((l) => l.status), ["done", "pending"], "leg 2 waits for the player's own train");
+  step(LOG2.length);
+  eq(live.legs[1].status, "live", "leg 2 live once the player departs");
+  eq(live.legs[1].service?.trainId?.startsWith(ME), true, "leg 2 on the player's train");
+
+  // a leg already locked onto the stranger switches over once the player's
+  // own train starts it (state saved by an older version)
+  const strangerJourney = feedUpTo(LOG2.length, LOG2).trains.find((j) => j.trainId === STRANGER)!;
+  const stuck: LiveShift = {
+    ...live,
+    legs: [live.legs[0], { status: "live", service: { ...live.legs[1].service!, trainId: strangerJourney.id } }],
+  };
+  const act = activityFromFeed(feedUpTo(LOG2.length, LOG2), rev, stuck);
+  const fixed = advanceLiveShift(stuck, rev, act);
+  eq(fixed.legs.map((l) => l.status), ["done", "live"], "relock keeps leg 2 live");
+  eq(fixed.legs[1].service?.trainId?.startsWith(ME), true, "relocked onto the player's train");
 }
 
 {
