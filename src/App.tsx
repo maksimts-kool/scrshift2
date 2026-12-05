@@ -62,6 +62,10 @@ import {
   rtStatus,
   ukFormat,
   ukNow,
+  ukNowExact,
+  ukParse,
+  ukMinutesExact,
+  clockDelta,
   type Activity,
   type LegLiveStatus,
   type LiveShift,
@@ -370,6 +374,9 @@ interface StopRow {
   isEnd: boolean;
   details: string[];
   notes: string[];
+  /** live only: planned time and actual departure (UK minutes), to place a moving train */
+  schedMin?: number | null;
+  departedMin?: number | null;
 }
 
 /**
@@ -396,7 +403,24 @@ function liveStopRow(service: SiteService, index: number): StopRow {
     isEnd: index === 0 || index === service.calls.length - 1,
     details,
     notes: c.notes,
+    schedMin: c.scheduled ? ukParse(c.scheduled) : null,
+    departedMin: c.departed || c.arrived ? ukMinutesExact((c.departed ?? c.arrived)!) : null,
   };
+}
+
+/**
+ * How far the train has got from stop `from` to the next one, 0–1: time since
+ * it actually left over the timetabled run between the two stops. A late
+ * departure doesn't make it jump ahead, and an overrun waits just short of the
+ * stop until the "Approaching" announcement moves it there.
+ */
+function runProgress(from: StopRow, to: StopRow, now: number): number {
+  if (from.departedMin == null) return 0.5;
+  const run =
+    from.schedMin != null && to.schedMin != null
+      ? Math.max(1, clockDelta(from.schedMin, to.schedMin))
+      : 2;
+  return Math.min(1, Math.max(0, clockDelta(from.departedMin, now) / run));
 }
 
 /** px from a row's top to the centre of its first text line (and its marker) */
@@ -424,7 +448,8 @@ function TrainMarker({ accent, top }: { accent: string; top?: string }) {
     <Box
       sx={{
         ...onStop(TRAIN_DOT),
-        ...(top && { top }),
+        // moving: glide between the once-a-second updates
+        ...(top && { top, transition: "top 1s linear" }),
         bgcolor: accent,
         display: "flex",
         alignItems: "center",
@@ -477,6 +502,17 @@ function CallTimeline({
     const last = rows.findLastIndex((r) => r.state === "passed");
     if (last >= 0 && last < rows.length - 1) between = last;
   }
+  // a running train creeps along its gap, so tick the clock while it does
+  const [now, setNow] = useState(ukNowExact);
+  useEffect(() => {
+    if (between < 0) return;
+    setNow(ukNowExact());
+    const iv = setInterval(() => setNow(ukNowExact()), 1000);
+    return () => clearInterval(iv);
+  }, [between]);
+  const progress = between >= 0 ? runProgress(rows[between], rows[between + 1], now) : 0;
+  // the train runs from touching one dot to touching the next
+  const travel = (TRAIN_DOT + DOT) / 2;
   const segment = (on: boolean) => ({
     position: "absolute",
     left: (RAIL_W - LINE_W) / 2,
@@ -502,19 +538,39 @@ function CallTimeline({
           </Typography>
           <Box sx={{ position: "relative", width: RAIL_W, flexShrink: 0 }}>
             {i > 0 && <Box sx={{ ...segment(covered(r)), top: 0, height: STOP_Y }} />}
-            {i < rows.length - 1 && (
-              <Box
-                sx={{ ...segment(covered(rows[i + 1]) || i === between), top: STOP_Y, bottom: 0 }}
-              />
+            {i < rows.length - 1 && i !== between && (
+              <Box sx={{ ...segment(covered(rows[i + 1])), top: STOP_Y, bottom: 0 }} />
+            )}
+            {i === between && (
+              <>
+                {/* solid behind the train, faded ahead of it; the next stop's
+                    dot sits one row height + STOP_Y down from this row's top */}
+                <Box
+                  sx={{
+                    ...segment(true),
+                    top: STOP_Y,
+                    height: `calc(${progress} * (100% - ${2 * travel}px) + ${travel}px)`,
+                    transition: "height 1s linear",
+                  }}
+                />
+                <Box
+                  sx={{
+                    ...segment(false),
+                    top: `calc(${progress} * (100% - ${2 * travel}px) + ${STOP_Y + travel}px)`,
+                    bottom: 0,
+                    transition: "top 1s linear",
+                  }}
+                />
+                <TrainMarker
+                  accent={accent}
+                  top={`calc(${progress} * (100% - ${2 * travel}px) + ${STOP_Y + travel - TRAIN_DOT / 2}px)`}
+                />
+              </>
             )}
             <StopMarker row={r} accent={accent} train={train} />
-            {i === between && (
-              // halfway to the next stop's marker (one row height + STOP_Y down)
-              <TrainMarker accent={accent} top={`calc(50% + ${STOP_Y - TRAIN_DOT / 2}px)`} />
-            )}
           </Box>
           {/* the gap the train is running through opens up to fit it */}
-          <Box sx={{ minWidth: 0, pt: "4px", pb: i === between ? 5 : 1.25 }}>
+          <Box sx={{ minWidth: 0, pt: "4px", pb: i === between ? 9 : 1.25 }}>
             <Typography
               variant="body2"
               sx={{ fontWeight: r.isEnd || r.state === "current" ? 600 : 400 }}

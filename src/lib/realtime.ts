@@ -422,9 +422,14 @@ export function ukClockOf(iso: string): string {
 }
 
 /** "HH:MM[:SS]" -> fractional minutes since midnight (seconds kept) */
-function ukMinutesExact(t: string): number {
+export function ukMinutesExact(t: string): number {
   const [h, m, sec = 0] = t.split(":").map(Number);
   return h * 60 + m + sec / 60;
+}
+
+/** like ukNow, but with the seconds as a fraction of a minute */
+export function ukNowExact(now = new Date()): number {
+  return ukMinutesExact(ukClockFmt.format(now));
 }
 
 /** wiki and game names mostly agree; fall back to containment ("Airport Terminal 2" ~ "Terminal 2") */
