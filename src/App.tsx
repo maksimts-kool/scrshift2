@@ -418,25 +418,29 @@ const onStop = (size: number) => ({
   boxSizing: "border-box",
 });
 
+/** the train on the line; `top` overrides the default spot (on the stop itself) */
+function TrainMarker({ accent, top }: { accent: string; top?: string }) {
+  return (
+    <Box
+      sx={{
+        ...onStop(TRAIN_DOT),
+        ...(top && { top }),
+        bgcolor: accent,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxShadow: `0 0 0 4px ${alpha(accent, 0.25)}`,
+        zIndex: 2,
+      }}
+    >
+      <TrainIcon sx={{ fontSize: 18, color: "#fff" }} />
+    </Box>
+  );
+}
+
 /** where a stop sits on the line: train at the current stop, filled once reached or at the ends */
-function StopMarker({ row, accent }: { row: StopRow; accent: string }) {
-  if (row.state === "current") {
-    return (
-      <Box
-        sx={{
-          ...onStop(TRAIN_DOT),
-          bgcolor: accent,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          boxShadow: `0 0 0 4px ${alpha(accent, 0.25)}`,
-          zIndex: 1,
-        }}
-      >
-        <TrainIcon sx={{ fontSize: 18, color: "#fff" }} />
-      </Box>
-    );
-  }
+function StopMarker({ row, accent, train }: { row: StopRow; accent: string; train: boolean }) {
+  if (row.state === "current" && train) return <TrainMarker accent={accent} />;
   const filled = row.state === "passed" || row.isEnd;
   // open rings get a paper fill so the line doesn't show through them
   return (
@@ -452,11 +456,27 @@ function StopMarker({ row, accent }: { row: StopRow; accent: string }) {
 
 /**
  * Calling points on a vertical line. The stretch the train has covered is
- * drawn solid in the operator colour, the rest faded; the train itself sits
- * on the stop it's heading for.
+ * drawn solid in the operator colour, the rest faded. On a live leg the train
+ * sits on the stop it's at or approaching, and between two stops while it's
+ * running from one to the next (departed, next stop not yet announced).
  */
-function CallTimeline({ rows, accent }: { rows: StopRow[]; accent: string }) {
+function CallTimeline({
+  rows,
+  accent,
+  train = false,
+}: {
+  rows: StopRow[];
+  accent: string;
+  /** the leg is live: draw the train */
+  train?: boolean;
+}) {
   const covered = (r: StopRow) => r.state !== "future";
+  // running between stops: no current stop, last reached one has a stop after it
+  let between = -1;
+  if (train && !rows.some((r) => r.state === "current")) {
+    const last = rows.findLastIndex((r) => r.state === "passed");
+    if (last >= 0 && last < rows.length - 1) between = last;
+  }
   const segment = (on: boolean) => ({
     position: "absolute",
     left: (RAIL_W - LINE_W) / 2,
@@ -483,11 +503,18 @@ function CallTimeline({ rows, accent }: { rows: StopRow[]; accent: string }) {
           <Box sx={{ position: "relative", width: RAIL_W, flexShrink: 0 }}>
             {i > 0 && <Box sx={{ ...segment(covered(r)), top: 0, height: STOP_Y }} />}
             {i < rows.length - 1 && (
-              <Box sx={{ ...segment(covered(rows[i + 1])), top: STOP_Y, bottom: 0 }} />
+              <Box
+                sx={{ ...segment(covered(rows[i + 1]) || i === between), top: STOP_Y, bottom: 0 }}
+              />
             )}
-            <StopMarker row={r} accent={accent} />
+            <StopMarker row={r} accent={accent} train={train} />
+            {i === between && (
+              // halfway to the next stop's marker (one row height + STOP_Y down)
+              <TrainMarker accent={accent} top={`calc(50% + ${STOP_Y - TRAIN_DOT / 2}px)`} />
+            )}
           </Box>
-          <Box sx={{ minWidth: 0, pt: "4px", pb: 1.25 }}>
+          {/* the gap the train is running through opens up to fit it */}
+          <Box sx={{ minWidth: 0, pt: "4px", pb: i === between ? 5 : 1.25 }}>
             <Typography
               variant="body2"
               sx={{ fontWeight: r.isEnd || r.state === "current" ? 600 : 400 }}
@@ -612,6 +639,7 @@ function LegCard({ leg, index, rt }: { leg: ShiftLeg; index: number; rt?: LegRt 
                 <CallTimeline
                   rows={live.calls.map((_, i) => liveStopRow(live, i))}
                   accent={color}
+                  train={rt?.status === "live"}
                 />
               </Stack>
             ) : (
