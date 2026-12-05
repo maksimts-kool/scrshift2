@@ -1,7 +1,7 @@
-import type { RouteOverrides } from "../lib/overrides";
+import type { RouteOverrides } from "../core/generator/overrides";
 
 /**
- * Corrections merged over routes.json (see lib/overrides.ts). Add an entry when
+ * Corrections merged over routes.json (see core/generator/overrides.ts). Add an entry when
  * the live game disagrees with the scraped wiki data; keep `note` describing
  * what the game shows so a future re-scrape reviewer can tell if it's stale.
  */

@@ -10,11 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# builds of the old Node.js companion (before the desktop app)
 dist-companion
 *.local
-
-# persistent Chrome profile holding the SCR login session
-.scr-session
 
 # Editor directories and files
 .vscode/*
@@ -29,3 +27,11 @@ dist-companion
 
 .vercel
 .env
+
+# Tauri
+src-tauri/target
+src-tauri/gen/schemas
+
+# Playwright
+test-results
+playwright-report
