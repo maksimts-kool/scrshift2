@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mockHelper } from "./helper-mock.ts";
 
 test("generates a shift in the planner", async ({ page }) => {
   await page.goto("/");
@@ -22,12 +23,14 @@ test("opens the calling points of a leg", async ({ page }) => {
   await expect(page.getByText("+0:00", { exact: true }).first()).toBeVisible();
 });
 
-test("real time in a browser points to the desktop app", async ({ page }) => {
+test("real time without the helper points to it", async ({ page }) => {
+  // whatever runs on this PC, the site sees no helper
+  await mockHelper(page, { running: false });
   await page.goto("/planner");
   await page.getByRole("button", { name: "Real time" }).click();
   await expect(page).toHaveURL(/\/realtime$/);
-  await expect(page.getByText(/only the desktop\s+app can read/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "SCR Shift Generator app" })).toBeVisible();
+  await expect(page.getByText(/a website can't read\s+by itself/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "SCR Shift Helper" })).toBeVisible();
 });
 
 test("settings dialog opens and closes", async ({ page }) => {

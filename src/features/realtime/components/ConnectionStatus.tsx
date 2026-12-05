@@ -3,7 +3,7 @@ import { Box, Button, Chip, Stack, Tooltip, Typography } from "@mui/material";
 import CircleIcon from "@mui/icons-material/Circle";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import type { RtStatus } from "../../../core/realtime/types";
-import { openLogFolder } from "../services/tauri";
+import { openLogFolder } from "../services/companion-api";
 
 /** green = in SCR and live, amber = waiting for the game, red = problem */
 function dotColor(st: RtStatus): string {

@@ -6,7 +6,8 @@
 //! Wine/Flatpak setups don't deliver change events for a file another process
 //! keeps open. New complete lines that real-time mode can use are kept for
 //! the current file (so a reloaded frontend can catch up with
-//! [`LogWatcher::lines`]) and handed to the `on_event` callback as they come.
+//! [`LogWatcher::lines`]) and handed to the `on_event` callback as they come;
+//! the helper's API passes them on to the website.
 //!
 //! When Roblox opens a newer log, or the current one is truncated in place,
 //! the watcher starts over and bumps [`WatcherStatus::generation`].
@@ -24,8 +25,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 
-use super::log_discovery::{find_latest_log, mtime_ms};
-use super::process::is_roblox_running;
+use super::discovery::{find_latest_log, mtime_ms};
+use super::parser::{is_relevant, Session};
+use super::process::ProcessProbe;
 
 /// how often the file is read even without a change event
 const POLL: Duration = Duration::from_secs(1);
@@ -40,7 +42,7 @@ const MAX_LINES: usize = 100_000;
 /// most bytes read in one go (a fresh, huge log is read over several ticks)
 const MAX_READ: u64 = 32 * 1024 * 1024;
 
-/// What the watcher reports to the frontend (`rt_status`, `rt:status`).
+/// What the watcher reports (`GET /api/status`, the `status` event).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatcherStatus {
@@ -51,9 +53,12 @@ pub struct WatcherStatus {
     pub roblox: Option<bool>,
     pub error: Option<String>,
     pub generation: u64,
+    /// in an SCR server by the log (the website works this out itself; the
+    /// tray shows it)
+    pub in_scr: bool,
 }
 
-/// A batch of relevant log lines (`rt_lines`, `rt:lines`).
+/// A batch of relevant log lines (`GET /api/lines`, the `lines` event).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LogLines {
@@ -80,21 +85,6 @@ pub enum WatchEvent {
     Lines(LogLines),
     /// the status changed (beyond the log's modification time)
     Status(WatcherStatus),
-}
-
-/// Is this a line real-time mode uses? Announcements, joining/leaving a
-/// server, the signed-in user and SCR's own start-up line; the parser in
-/// `src/core/realtime/parser.ts` decides what each one means.
-pub fn is_relevant(line: &str) -> bool {
-    if !line.contains("[FLog::") {
-        return false;
-    }
-    line.contains(" announcement on ")
-        || line.contains("! Joining game")
-        || line.contains("[SCR_SETUP]")
-        || line.contains("SCR Version")
-        || line.contains("Disconnect")
-        || line.to_ascii_lowercase().contains("placeid:")
 }
 
 /// Is Roblox running: a log still being written says yes, else the process
@@ -244,6 +234,8 @@ struct Inner {
     error: Option<String>,
     process_seen: Option<bool>,
     watching: bool,
+    /// joined/left SCR, from the lines of the current generation
+    session: Session,
 }
 
 impl Inner {
@@ -256,6 +248,7 @@ impl Inner {
             roblox: roblox_now(self.tail.mtime_ms(), self.process_seen, now),
             error: self.error.clone(),
             generation: self.tail.generation(),
+            in_scr: self.session.in_scr(),
         }
     }
 }
@@ -285,6 +278,7 @@ impl LogWatcher {
             error: None,
             process_seen: None,
             watching: true,
+            session: Session::default(),
         }));
         let (tx, rx) = mpsc::channel::<Msg>();
         let fs_tx = tx.clone();
@@ -300,6 +294,7 @@ impl LogWatcher {
                         }
                     })
                     .ok();
+                let mut probe_processes = ProcessProbe::default();
                 let mut watched: Vec<PathBuf> = Vec::new();
                 let mut last_probe: Option<u64> = None;
                 let mut last_status: Option<WatcherStatus> = None;
@@ -321,7 +316,7 @@ impl LogWatcher {
                                 }
                             }
                         }
-                        let seen = is_roblox_running();
+                        let seen = probe_processes.roblox_running();
                         lock(&thread_inner).process_seen = seen;
                     }
                     let events = tick(&thread_inner, probe || changed, now);
@@ -411,6 +406,12 @@ fn tick(inner: &Mutex<Inner>, rescan: bool, now: u64) -> Vec<WatchEvent> {
     match g.tail.read_new() {
         Ok(outcome) => {
             g.error = None;
+            if switched || outcome.reset {
+                g.session = Session::default();
+            }
+            for line in &outcome.lines {
+                g.session.apply(line);
+            }
             if switched || outcome.reset || !outcome.lines.is_empty() {
                 let snap_lines = LogLines {
                     generation: g.tail.generation(),
@@ -427,6 +428,7 @@ fn tick(inner: &Mutex<Inner>, rescan: bool, now: u64) -> Vec<WatchEvent> {
                 generation: next_generation(),
                 ..LogTail::default()
             };
+            g.session = Session::default();
             g.error = None;
         }
         Err(e) => g.error = Some(e.to_string()),
@@ -449,24 +451,6 @@ mod tests {
     fn append(path: &Path, text: &str) {
         let mut f = OpenOptions::new().create(true).append(true).open(path).unwrap();
         f.write_all(text.as_bytes()).unwrap();
-    }
-
-    #[test]
-    fn relevant_lines() {
-        assert!(is_relevant(ONBOARD));
-        assert!(is_relevant(STATION));
-        assert!(is_relevant(JOIN));
-        assert!(is_relevant(
-            "2026-12-03T21:08:50Z,3.0,x,6 [FLog::Output] Joined game placeid:696347899, userid:123"
-        ));
-        assert!(is_relevant(
-            "2026-12-03T21:08:52.440Z,5,x,6 [FLog::CreatorOutput] [SCR_SETUP]: Initialisation Started"
-        ));
-        assert!(is_relevant(
-            "2026-12-03T22:00:00Z,9,x,6 [FLog::Network] Client:Disconnect 1"
-        ));
-        assert!(!is_relevant(NOISE));
-        assert!(!is_relevant("Playing onboard announcement on {x}: but no FLog channel"));
     }
 
     #[test]
@@ -581,6 +565,7 @@ mod tests {
         assert_eq!(st.log_file, Some(first.display().to_string()));
         let gen1 = st.generation;
         assert_eq!(st.roblox, Some(true), "a log written just now means Roblox is running");
+        assert!(st.in_scr, "joined SCR's place");
 
         append(&first, &format!("{NOISE}\n{ONBOARD}\n"));
         let got = collect(&rx, |ev| !all_lines(ev).is_empty());

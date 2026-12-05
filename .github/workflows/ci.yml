@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  frontend:
+  website:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
 
-  native:
+  helper:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -30,18 +30,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
-      - run: npm ci
-      # tauri::generate_context! embeds the built frontend
-      - run: npm run build
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - run: npm run test:rust
+          workspaces: helper/src-tauri -> target
+      - run: cargo clippy --manifest-path helper/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path helper/src-tauri/Cargo.toml

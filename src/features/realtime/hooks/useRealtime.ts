@@ -14,23 +14,39 @@ import type {
 import { shiftId } from "../../../core/shifts/shiftId";
 import { loadProgress, saveProgress } from "../services/progress";
 import {
-  onLogLines,
-  onWatcherStatus,
-  realtimeAvailable,
-  rtLines,
-  rtStart,
-  rtStatus,
-  rtStop,
-} from "../services/tauri";
+  HELPER_API_VERSION,
+  HelperError,
+  helperInfo,
+  helperLines,
+  helperStatus,
+  probeHelper,
+  subscribeHelper,
+  type HelperHealth,
+  type HelperInfo,
+} from "../services/companion-api";
 
 /** how often the watcher status is polled (Roblox started/quit, the log going stale) */
 const POLL_MS = 5000;
 /** new log lines are folded in at most this often */
 const DEBOUNCE_MS = 300;
+/** how soon to look for the helper again: after losing it, and while it's missing */
+const RECONNECT_MS = 1000;
+const PROBE_MS = 3000;
+
+/**
+ * Where the link to the SCR Shift Helper stands:
+ * checking = looking for it, offline = not running (or not installed),
+ * unpaired = running but this site has no valid token, outdated = it speaks
+ * another API version, connected = following the log.
+ */
+export type HelperConnection = "checking" | "offline" | "unpaired" | "outdated" | "connected";
 
 export interface RealtimeState {
-  /** a log watcher exists (desktop app); false in a plain browser */
-  available: boolean;
+  connection: HelperConnection;
+  /** what /api/health said, once the helper answered */
+  health: HelperHealth | null;
+  /** version, settings and update state, once connected */
+  helper: HelperInfo | null;
   status: RtStatus | null;
   error: string | null;
   /** the shift's real-time progress; null when real time is off or there's no shift */
@@ -39,8 +55,10 @@ export interface RealtimeState {
   lastAct: Activity | null;
   /** estimated/actual departure of every leg, minutes since UK midnight */
   starts: number[] | null;
-  /** start the watcher again after an error */
+  /** connect again after an error */
   retry: () => void;
+  /** re-read the helper's version, settings and update state */
+  refreshHelper: () => void;
 }
 
 /** real-time progress for a shift: what was saved for it, else a fresh start */
@@ -51,13 +69,17 @@ function liveFor(shift: Shift): LiveShift {
 const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 
 /**
- * Real-time mode: runs the native Roblox log watcher while `enabled`, folds
- * its lines into a log state (core/realtime/parser.ts), picks the player's
- * train for `shift` and advances the shift's progress, which is saved per
- * shift id so reopening the shift picks it up again.
+ * Real-time mode: while `enabled`, finds the SCR Shift Helper on this PC,
+ * follows its Roblox log events, folds the lines into a log state
+ * (core/realtime/parser.ts), picks the player's train for `shift` and
+ * advances the shift's progress, which is saved per shift id so reopening
+ * the shift picks it up again. Losing the helper isn't an error: it keeps
+ * looking until the helper is back.
  */
 export function useRealtime(enabled: boolean, shift: Shift | null): RealtimeState {
-  const available = realtimeAvailable();
+  const [connection, setConnection] = useState<HelperConnection>("checking");
+  const [health, setHealth] = useState<HelperHealth | null>(null);
+  const [helper, setHelper] = useState<HelperInfo | null>(null);
   const [status, setStatus] = useState<RtStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastAct, setLastAct] = useState<Activity | null>(null);
@@ -94,13 +116,18 @@ export function useRealtime(enabled: boolean, shift: Shift | null): RealtimeStat
     updateRef.current?.();
   }, [shift]);
 
+  const refreshHelper = useCallback(() => {
+    helperInfo().then(setHelper, () => {});
+  }, []);
+
   useEffect(() => {
-    if (!enabled || !available) return;
+    if (!enabled) return;
     let cancelled = false;
     const log = { state: createLogState(), generation: -1, seen: 0 };
     let watcher: WatcherStatus | null = null;
     let debounce: ReturnType<typeof setTimeout> | null = null;
-    const unlisten: (() => void)[] = [];
+    let probeTimer: ReturnType<typeof setTimeout> | null = null;
+    let endSession: (() => void) | null = null;
 
     const update = () => {
       if (cancelled || !watcher) return;
@@ -134,9 +161,26 @@ export function useRealtime(enabled: boolean, shift: Shift | null): RealtimeStat
       }, DEBOUNCE_MS);
     };
 
+    const probeLater = (ms: number) => {
+      if (cancelled || probeTimer) return;
+      probeTimer = setTimeout(() => {
+        probeTimer = null;
+        void probe();
+      }, ms);
+    };
+
+    /** a call failed: losing the helper means looking for it again, anything else is shown */
+    const fail = (e: unknown) => {
+      if (cancelled) return;
+      endSession?.();
+      endSession = null;
+      if (e instanceof HelperError && e.kind !== "http") probeLater(RECONNECT_MS);
+      else setError(errorText(e));
+    };
+
     // everything read from the current log so far, from scratch
     const resync = async () => {
-      const snap = await rtLines();
+      const snap = await helperLines();
       if (cancelled || snap.generation < log.generation) return;
       log.state = createLogState();
       log.generation = snap.generation;
@@ -149,13 +193,13 @@ export function useRealtime(enabled: boolean, shift: Shift | null): RealtimeStat
       if (cancelled || batch.generation < log.generation) return;
       if (batch.generation > log.generation) {
         // a newer log (or the same one rewritten): start over
-        if (batch.from !== 0) return void resync().catch((e) => setError(errorText(e)));
+        if (batch.from !== 0) return void resync().catch(fail);
         log.state = createLogState();
         log.generation = batch.generation;
         log.seen = 0;
       }
-      // missed some lines: catch up from the watcher's copy
-      if (batch.from > log.seen) return void resync().catch((e) => setError(errorText(e)));
+      // missed some lines: catch up from the helper's copy
+      if (batch.from > log.seen) return void resync().catch(fail);
       const skip = log.seen - batch.from;
       if (skip < batch.lines.length) {
         applyLines(log.state, batch.lines.slice(skip));
@@ -164,57 +208,84 @@ export function useRealtime(enabled: boolean, shift: Shift | null): RealtimeStat
       schedule();
     };
 
-    const poll = async () => {
-      try {
-        const st = await rtStatus();
-        if (cancelled) return;
-        watcher = st;
-        setError(null);
-        update();
-      } catch (e) {
-        if (!cancelled) setError(errorText(e));
-      }
+    const startSession = () => {
+      // subscribe first, so nothing falls between the catch-up and the events
+      const unsubscribe = subscribeHelper({
+        onStatus: (st) => {
+          watcher = st;
+          schedule();
+        },
+        onLines: onBatch,
+        onLagged: () => void resync().catch(fail),
+        onClose: fail,
+      });
+      const poll = setInterval(() => {
+        helperStatus().then((st) => {
+          if (cancelled) return;
+          watcher = st;
+          update();
+        }, fail);
+      }, POLL_MS);
+      endSession = () => {
+        unsubscribe();
+        clearInterval(poll);
+      };
+      void (async () => {
+        try {
+          const [st, info] = await Promise.all([helperStatus(), helperInfo()]);
+          if (cancelled) return;
+          watcher = st;
+          setHelper(info);
+          await resync();
+          update();
+        } catch (e) {
+          fail(e);
+        }
+      })();
     };
 
-    void (async () => {
+    const probe = async () => {
+      let h: HelperHealth | null;
       try {
-        // listen first, so nothing falls between the catch-up and the events
-        for (const subscribe of [
-          () => onLogLines(onBatch),
-          () =>
-            onWatcherStatus((st) => {
-              watcher = st;
-              schedule();
-            }),
-        ]) {
-          const un = await subscribe();
-          if (cancelled) return un();
-          unlisten.push(un);
-        }
-        watcher = await rtStart();
-        if (cancelled) return;
-        setError(null);
-        await resync();
-        update();
+        h = await probeHelper();
       } catch (e) {
-        if (!cancelled) setError(errorText(e));
+        return fail(e);
       }
-    })();
-    const iv = setInterval(() => void poll(), POLL_MS);
+      if (cancelled) return;
+      setHealth(h);
+      if (!h) {
+        setConnection("offline");
+        return probeLater(PROBE_MS);
+      }
+      if (h.api !== HELPER_API_VERSION) {
+        setConnection("outdated");
+        return probeLater(10 * PROBE_MS);
+      }
+      if (!h.authorized) {
+        // pairing happens in another tab, which shares the token through localStorage
+        setConnection("unpaired");
+        return probeLater(PROBE_MS);
+      }
+      setConnection("connected");
+      setError(null);
+      startSession();
+    };
+
+    setConnection("checking");
+    void probe();
     // keep estimates fresh even without new activity
     const clock = setInterval(() => setNowUk(ukNow()), 30_000);
 
     return () => {
       cancelled = true;
       updateRef.current = null;
-      clearInterval(iv);
-      clearInterval(clock);
+      endSession?.();
+      if (probeTimer) clearTimeout(probeTimer);
       if (debounce) clearTimeout(debounce);
-      for (const un of unlisten) un();
-      void rtStop().catch(() => {});
+      clearInterval(clock);
       setStatus(null);
     };
-  }, [enabled, available, attempt]);
+  }, [enabled, attempt]);
 
   const starts = useMemo(
     () => (enabled && shift && live ? estimateLegStarts(shift, live, nowUk) : null),
@@ -226,5 +297,16 @@ export function useRealtime(enabled: boolean, shift: Shift | null): RealtimeStat
     setAttempt((a) => a + 1);
   }, []);
 
-  return { available, status, error, live, lastAct, starts, retry };
+  return {
+    connection,
+    health,
+    helper,
+    status,
+    error,
+    live,
+    lastAct,
+    starts,
+    retry,
+    refreshHelper,
+  };
 }

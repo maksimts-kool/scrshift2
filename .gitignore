@@ -10,7 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-# builds of the old Node.js companion (before the desktop app)
+# builds of the old Node.js companion
 dist-companion
 *.local
 
@@ -28,9 +28,9 @@ dist-companion
 .vercel
 .env
 
-# Tauri
-src-tauri/target
-src-tauri/gen/schemas
+# the helper (Tauri)
+helper/src-tauri/target
+helper/src-tauri/gen/schemas
 
 # Playwright
 test-results

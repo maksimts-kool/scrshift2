@@ -13,7 +13,7 @@
 // per-train GUID that stays stable; station announcements only for stations
 // near the local player (that's what makes them a "where am I" signal). The
 // log never says which train is the player's — matching.ts picks it by
-// matching the planned leg. The native backend (src-tauri/src/realtime/)
+// matching the planned leg. The SCR Shift Helper (helper/src-tauri/src/roblox/)
 // finds and watches the file; this module parses its lines and folds them
 // into per-train journeys + station boards. Pure: no I/O.
 

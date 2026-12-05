@@ -2,8 +2,8 @@ import type { LiveShift } from "../realtime/types.ts";
 
 /**
  * Real-time progress, kept per shift id so reopening a shift picks up the legs
- * already driven. Pure list handling: where the list is stored (the Tauri
- * Store in the desktop app, localStorage in a browser) is up to the caller.
+ * already driven. Pure list handling: where the list is stored (localStorage,
+ * see features/realtime/services/progress.ts) is up to the caller.
  */
 
 /** how many shifts' progress to keep (most recent first) */

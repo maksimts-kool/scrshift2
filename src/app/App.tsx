@@ -8,7 +8,7 @@ import { shiftFromId, shiftId } from "../core/shifts/shiftId";
 import { data } from "../data";
 import { ShiftGenerator, ShiftView, type Tracking } from "../features/planner";
 import { RealtimeDashboard, saveProgress, useRealtime } from "../features/realtime";
-import { SettingsDialog, UpdateNotice, useSettings, useUpdater } from "../features/settings";
+import { SettingsDialog } from "../features/settings";
 import { readUrl, usePopState, useUrlSync } from "./router";
 
 /** the app's starting state, read from the address it was opened at */
@@ -29,8 +29,6 @@ export default function App() {
 
   const realtime = tracking === "rt";
   const rt = useRealtime(realtime, shift);
-  const { settings, loaded, info } = useSettings();
-  const updater = useUpdater(loaded && settings.checkUpdates);
 
   useUrlSync(tracking, shift, selectedTrain);
   usePopState((url) => {
@@ -62,7 +60,6 @@ export default function App() {
       <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
       <Container maxWidth="md" sx={{ py: 4 }}>
         <Stack spacing={3}>
-          <UpdateNotice updater={updater} current={info?.version ?? null} />
           <ShiftGenerator
             tracking={tracking}
             onTrackingChange={setTracking}
@@ -98,7 +95,7 @@ export default function App() {
           <AppFooter />
         </Stack>
       </Container>
-      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} updater={updater} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </>
   );
 }

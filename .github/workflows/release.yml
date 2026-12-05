@@ -1,7 +1,8 @@
-# Builds and publishes the desktop app when a version tag is pushed
-# (`npm run release` does that). Each platform uploads its installers and
-# signed updater bundles to a draft release; once all of them are in, the
-# release is published along with latest.json, which the in-app updater reads.
+# Builds and publishes the SCR Shift Helper (helper/) when a version tag is
+# pushed (`npm run release` does that). Each platform uploads its installers
+# and signed updater bundles to a draft release; once all of them are in, the
+# release is published along with latest.json, which the helper's updater
+# reads. The website isn't built here: Vercel deploys it from main.
 #
 # Repository secrets:
 #   TAURI_SIGNING_PRIVATE_KEY           `npx tauri signer generate` (private key)
@@ -50,8 +51,9 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: helper/src-tauri -> target
 
+      # the Tauri CLI comes from the root package.json
       - run: npm ci
 
       - name: Release notes from the tag
@@ -71,9 +73,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          projectPath: helper
+          tauriScript: npx tauri
           tagName: ${{ github.ref_name }}
-          # tags and release names are MAJOR.MINOR (v3.1); the app itself is 3.1.0
-          releaseName: "SCR Shift Generator ${{ github.ref_name }}"
+          # tags and release names are MAJOR.MINOR (v5.1); the helper itself is 5.1.0
+          releaseName: "SCR Shift Helper ${{ github.ref_name }}"
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false

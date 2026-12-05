@@ -1,16 +1,16 @@
 /**
- * Types for real-time mode. The native backend (src-tauri/src/realtime/)
+ * Types for real-time mode. The SCR Shift Helper (helper/src-tauri/src/roblox/)
  * finds the newest Roblox client log, watches it and hands over its new lines;
  * parser.ts folds those lines into per-train journeys and station boards (a
  * LogFeed); matching.ts picks the player's train out of the feed and lays it
  * over the generated shift.
  */
 
-// ---------- native backend (Tauri commands / events) ----------
+// ---------- the helper's API (helper/src-tauri/src/api/routes.rs) ----------
 
-/** what the Rust log watcher reports (commands/roblox.rs `rt_status`) */
+/** what the helper's log watcher reports (`GET /api/status`, the `status` event) */
 export interface WatcherStatus {
-  /** the watcher is running (`rt_start` was called) */
+  /** the watcher is running (it always is while the helper runs) */
   watching: boolean;
   /** Roblox log being read, null until one is found */
   logFile: string | null;
@@ -26,9 +26,11 @@ export interface WatcherStatus {
    * truncated in place): lines from an older generation no longer apply
    */
   generation: number;
+  /** in an SCR server by the helper's own reading (the site works it out itself) */
+  inScr?: boolean;
 }
 
-/** a batch of new relevant log lines (`rt://lines` event, `rt_lines` command) */
+/** a batch of relevant log lines (`GET /api/lines`, the `lines` event) */
 export interface LogLines {
   generation: number;
   logFile: string | null;

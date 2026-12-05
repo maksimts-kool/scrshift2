@@ -2,6 +2,6 @@
 node_modules
 dist
 
-# the desktop app's native side and tests aren't part of the web build
-src-tauri
+# the desktop helper and the tests aren't part of the website
+helper
 tests

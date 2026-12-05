@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// One-command app release:
+// One-command release of the SCR Shift Helper (helper/), the desktop
+// companion. The website isn't released here: Vercel deploys it from main.
 //
-//   npm run release                    release the version in package.json if it
-//                                      isn't out yet, else the next minor one
-//                                      (3.0 -> 3.1)
+//   npm run release                    release the version in the helper's
+//                                      Cargo.toml if it isn't out yet, else the
+//                                      next minor one (5.0 -> 5.1)
 //   npm run release -- 3.2             release that version
 //   npm run release -- --major         next major version (3.1 -> 4.0)
 //
@@ -13,17 +14,17 @@
 //                                      nothing in git or on GitHub
 //   --skip-tests                       don't run the tests first
 //
-// Versions have two parts, MAJOR.MINOR ("3.1"): that's the tag (v3.1), the
-// release name and what the app shows. npm, Cargo and Tauri only accept
+// Versions have two parts, MAJOR.MINOR ("5.1"): that's the tag (v5.1), the
+// release name and what the helper shows. Cargo and Tauri only accept
 // three-part versions, so the files carry it as MAJOR.MINOR.0.
 //
-// It sets the version in package.json (tauri.conf.json reads it from there)
-// and src-tauri/Cargo.toml, runs the tests and the route-data check, commits
-// "Release vX.Y.Z", tags vX.Y.Z with the notes and pushes both. The push
-// starts .github/workflows/release.yml, which builds the app for Windows,
-// Linux and macOS, signs the updates and publishes the GitHub release that
-// the in-app updater reads. Needs a clean working tree on main, up to date
-// with origin, and the GitHub CLI (`gh`) signed in.
+// It sets the version in helper/src-tauri/Cargo.toml (tauri.conf.json reads
+// it from there), runs the tests and the route-data check, commits
+// "Release vX.Y", tags vX.Y with the notes and pushes both. The push starts
+// .github/workflows/release.yml, which builds the helper for Windows, Linux
+// and macOS, signs the updates and publishes the GitHub release that the
+// helper's updater reads. Needs a clean working tree on main, up to date with
+// origin, and the GitHub CLI (`gh`) signed in.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -42,12 +43,13 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BRANCH = "main";
+const HELPER = path.join("helper", "src-tauri");
 const files = {
-  pkg: path.join(root, "package.json"),
-  lock: path.join(root, "package-lock.json"),
-  cargo: path.join(root, "src-tauri", "Cargo.toml"),
-  cargoLock: path.join(root, "src-tauri", "Cargo.lock"),
+  cargo: path.join(root, HELPER, "Cargo.toml"),
+  cargoLock: path.join(root, HELPER, "Cargo.lock"),
 };
+/** the package name in Cargo.toml / Cargo.lock */
+const CRATE = "scrshift-helper";
 
 // ---------- arguments ----------
 
@@ -103,7 +105,7 @@ function sh(cmd, cmdArgs, { ok = false, show = false } = {}) {
 const step = (msg) => console.log(`\n> ${msg}`);
 /** what releases are called: MAJOR.MINOR */
 const VERSION = /^\d+\.\d+$/;
-/** how package.json / Cargo.toml carry a version: MAJOR.MINOR.0 */
+/** how Cargo.toml carries a version: MAJOR.MINOR.0 */
 const FILE_VERSION = /^(\d+\.\d+)\.0$/;
 const parse = (v) => v.split(".").map(Number);
 const compare = (a, b) => {
@@ -138,9 +140,9 @@ const lastReleased = released.at(-1) ?? null;
 
 // ---------- version ----------
 
-const pkg = JSON.parse(fs.readFileSync(files.pkg, "utf8"));
-const current = FILE_VERSION.exec(pkg.version)?.[1];
-if (!current) die(`package.json version "${pkg.version}" should be MAJOR.MINOR.0`);
+const cargoVersion = /^version\s*=\s*"([^"]*)"/m.exec(fs.readFileSync(files.cargo, "utf8"))?.[1] ?? "";
+const current = FILE_VERSION.exec(cargoVersion)?.[1];
+if (!current) die(`${HELPER}/Cargo.toml version "${cargoVersion}" should be MAJOR.MINOR.0`);
 
 let version = args[0]?.replace(/^v/, "") ?? null;
 if (version) {
@@ -165,8 +167,11 @@ console.log(`  release v${version}, tag ${tag}${lastReleased ? ` (last: v${lastR
 
 let notes = notesArg;
 if (!notes) {
+  // what changed in the helper; website-only commits ship through Vercel
   const range = lastReleased ? [`${tagOf(lastReleased)}..HEAD`] : ["-n", "30", "HEAD"];
-  const subjects = (sh("git", ["log", "--no-merges", "--format=%s", ...range], { ok: true }) ?? "")
+  const subjects = (
+    sh("git", ["log", "--no-merges", "--format=%s", ...range, "--", "helper"], { ok: true }) ?? ""
+  )
     .split("\n")
     .filter((s) => s && !/^Release (companion )?v/.test(s));
   notes = subjects.length ? subjects.map((s) => `- ${s}`).join("\n") : "- Maintenance release";
@@ -192,17 +197,12 @@ function rewrite(file, edit) {
 
 if (version !== current) {
   step(`Setting the version to ${version}`);
-  rewrite(files.pkg, (t) => t.replace(/("version":\s*)"[^"]*"/, `$1"${fileVersion}"`));
-  // the lock file repeats the root package's version twice
-  rewrite(files.lock, (t) => {
-    const lock = JSON.parse(t);
-    lock.version = fileVersion;
-    if (lock.packages?.[""]) lock.packages[""].version = fileVersion;
-    return `${JSON.stringify(lock, null, 2)}\n`;
-  });
   rewrite(files.cargo, (t) => t.replace(/^(version\s*=\s*)"[^"]*"/m, `$1"${fileVersion}"`));
   rewrite(files.cargoLock, (t) =>
-    t.replace(/(\[\[package\]\]\nname = "scrshift2"\nversion = )"[^"]*"/, `$1"${fileVersion}"`),
+    t.replace(
+      new RegExp(`(\\[\\[package\\]\\]\\nname = "${CRATE}"\\nversion = )"[^"]*"`),
+      `$1"${fileVersion}"`,
+    ),
   );
 }
 
@@ -218,7 +218,7 @@ if (!skipTests) {
 
 if (dryRun) {
   console.log(`\nDry run: would commit "Release v${version}", tag ${tag}, and push.`);
-  console.log("GitHub Actions would then build Windows, Linux and macOS and publish with notes:\n");
+  console.log("GitHub Actions would then build the helper for Windows, Linux and macOS and publish with notes:\n");
   console.log(notes);
   process.exit(0);
 }
@@ -239,6 +239,6 @@ sh("git", ["push", "--quiet", "origin", BRANCH, tag], { show: true });
 
 const repo = sh("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { ok: true });
 console.log(
-  `\nTagged ${tag}. GitHub Actions is building the app now; the release appears when every platform is done` +
+  `\nTagged ${tag}. GitHub Actions is building the helper now; the release appears when every platform is done` +
     (repo ? `:\n  https://github.com/${repo}/actions` : "."),
 );
