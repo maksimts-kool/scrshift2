@@ -259,12 +259,16 @@ const shift: Shift = {
 {
   // tray / app-log status line
   const base = { logFile: "x", logDirs: [], userId: null, inGame: false, lastLineAt: null, error: null };
-  eq(statusSummary({ ...base, phase: "ready", stale: false }), "In SCR - real time is live", "summary ready");
-  eq(
-    statusSummary({ ...base, phase: "waiting", stale: true }),
-    "Waiting for SCR (Roblox isn't running)",
-    "summary stale",
-  );
+  eq(statusSummary({ ...base, phase: "ready", stale: false }), "In SCR - live", "summary ready");
+  eq(statusSummary({ ...base, phase: "waiting", stale: true }), "Roblox closed", "summary stale, no process info");
+  eq(statusSummary({ ...base, phase: "waiting", stale: false, roblox: false }), "Roblox closed", "summary process gone");
+  eq(statusSummary({ ...base, phase: "waiting", stale: true, roblox: true }), "Roblox open, not in SCR", "summary open");
+  eq(statusSummary({ ...base, phase: "waiting", stale: true, roblox: true, inScr: true }), "In SCR, log idle", "summary idle");
+  // a closed client drops out of the game before the log goes stale
+  const st = createLogState();
+  st.inGame = st.scr = true;
+  eq(snapshot(st, { mtimeMs: 0, nowMs: 1000 }).inGame, true, "fresh log, in SCR");
+  eq(snapshot(st, { mtimeMs: 0, nowMs: 1000, roblox: false }).inGame, false, "process gone = not in game");
 }
 
 {

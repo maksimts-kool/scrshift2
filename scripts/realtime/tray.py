@@ -425,8 +425,9 @@ class Tray:
         else:
             updates = {"label": s("Check for updates")}
         return [
-            (self.VERSION, {"label": s(self.title)}),
-            (self.STATUS, {"label": s("Status: " + self.detail.split("\n")[0])}),
+            # header lines: information only, not clickable
+            (self.VERSION, {"label": s(self.title), "enabled": b(False)}),
+            (self.STATUS, {"label": s("Status: " + self.detail.split("\n")[0]), "enabled": b(False)}),
             (3, sep),
             (self.OPEN_SITE, {"label": s("Open shift generator")}),
             (self.OPEN_APP_LOG, {"label": s("Open companion log"), "enabled": b(bool(self.app_log))}),
@@ -483,11 +484,7 @@ class Tray:
 
     def clicked(self, i):
         upd = self.update or {}
-        if i == self.VERSION:
-            self.open_uri(f"{RELEASES}/tag/companion-v{self.version}" if self.version else RELEASES)
-        elif i == self.STATUS and self.app_log:
-            self.open_uri(GLib.filename_to_uri(self.app_log, None))
-        elif i == self.OPEN_SITE:
+        if i == self.OPEN_SITE:
             self.open_site()
         elif i == self.OPEN_APP_LOG and self.app_log:
             self.open_uri(GLib.filename_to_uri(self.app_log, None))

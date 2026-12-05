@@ -1,54 +1,58 @@
 // Builds the portable companion for non-dev users: the realtime scripts (no
 // npm dependencies), a tray front end and a launcher — download, unpack, run;
-// no git/npm install needed. Builds for the OS it runs on:
+// no git/npm install needed.
 //
-//   on Windows:  npm run package:companion  ->  dist-companion/SCR-Companion.zip
-//                (node.exe + tray.ps1, started by Start Companion.bat)
-//   on Linux:    npm run package:companion  ->  dist-companion/SCR-Companion-linux.tar.gz
-//                (tray.py, started by start-companion.sh, on the system's
-//                Node.js; reads Sober's Roblox log). Distro Node builds link
-//                libnode dynamically and don't travel, so no runtime is
-//                bundled unless COMPANION_NODE points at a self-contained one
-//                (the official nodejs.org linux-x64 binary).
+//   npm run package:companion                      the OS it runs on
+//   npm run package:companion -- windows linux     those platforms
 //
-// Both are published as GitHub release assets; the site's real-time banner
-// links to .../releases/latest/download/<that name> (picked by the visitor's
-// OS), so keep the file names stable when uploading new versions. Tag each
-// release companion-v<COMPANION_VERSION> (realtime/version.mjs): the tray's
-// update check looks for the newest such tag.
+//   windows -> dist-companion/SCR-Companion-v<version>-windows.zip
+//              (node.exe + tray.ps1, started by Start Companion.bat). On
+//              Windows the running node.exe is bundled; elsewhere the official
+//              one for this Node version is downloaded from nodejs.org (checked
+//              against its SHASUMS256.txt, cached in ~/.cache/scr-companion),
+//              or taken from COMPANION_WIN_NODE.
+//   linux   -> dist-companion/SCR-Companion-v<version>-linux.tar.gz
+//              (tray.py, started by start-companion.sh, on the system's
+//              Node.js; reads Sober's Roblox log). Distro Node builds link
+//              libnode dynamically and don't travel, so no runtime is
+//              bundled unless COMPANION_NODE points at a self-contained one
+//              (the official nodejs.org linux-x64 binary). Needs tar, so it
+//              builds on Linux (or macOS).
+//
+// `npm run release` runs this and publishes the archives as a GitHub release
+// tagged companion-v<COMPANION_VERSION> (realtime/version.mjs).
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMPANION_VERSION } from "./realtime/version.mjs";
+import zlib from "node:zlib";
+import { COMPANION_VERSION, PLATFORMS, archiveName } from "./realtime/version.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const realtime = path.join(root, "scripts", "realtime");
 const out = path.join(root, "dist-companion");
-const app = path.join(out, "SCR-Companion");
-const companion = path.join(app, "companion");
 const SITE = "https://scrshift2.vercel.app";
 
-fs.rmSync(out, { recursive: true, force: true });
-fs.mkdirSync(companion, { recursive: true });
-
-// no npm dependencies: the companion only reads a local file
-for (const f of ["server.mjs", "api.mjs", "roblox-log.mjs", "applog.mjs", "updates.mjs", "version.mjs"]) {
-  fs.copyFileSync(path.join(realtime, f), path.join(companion, f));
-}
-
 const mb = (p) => (fs.statSync(p).size / 1024 / 1024).toFixed(1);
-
-if (process.platform === "linux") {
-  buildLinux();
-} else if (process.platform === "win32") {
-  buildWindows();
-} else {
-  console.error(`no portable build for ${process.platform} — run it with \`npm run rt\``);
+const fail = (msg) => {
+  console.error(msg);
   process.exit(1);
+};
+
+const hostPlatform = { win32: "windows", linux: "linux" }[process.platform];
+const wanted = process.argv.slice(2).map((a) => a.toLowerCase());
+const platforms = wanted.length ? wanted : hostPlatform ? [hostPlatform] : [];
+if (!platforms.length) fail(`no portable build for ${process.platform} — pass a platform: ${Object.keys(PLATFORMS).join(", ")}`);
+for (const p of platforms) {
+  if (!PLATFORMS[p]) fail(`unknown platform "${p}" — use ${Object.keys(PLATFORMS).join(", ")}`);
+}
+if (platforms.includes("linux") && process.platform === "win32") {
+  fail("the Linux build needs tar with Unix permissions: build it on Linux");
 }
 
-function buildLinux() {
+function buildLinux(app, companion, tgz) {
   if (process.env.COMPANION_NODE) {
     const node = path.join(companion, "node");
     fs.copyFileSync(process.env.COMPANION_NODE, node);
@@ -162,19 +166,13 @@ Source code: https://github.com/maksimts-kool/scrshift2
 `,
   );
 
-  const tgz = path.join(out, "SCR-Companion-linux.tar.gz");
-  const res = spawnSync("tar", ["-czf", tgz, "SCR-Companion"], { cwd: out, stdio: "inherit" });
-  if (res.status !== 0) {
-    console.error("tar step failed");
-    process.exit(1);
-  }
-  console.log(`built ${tgz} (${mb(tgz)} MB), companion v${COMPANION_VERSION}`);
+  const res = spawnSync("tar", ["-czf", tgz, "SCR-Companion"], { cwd: path.dirname(app), stdio: "inherit" });
+  if (res.status !== 0) fail("tar step failed");
 }
 
-function buildWindows() {
-  // the running Node's own exe becomes the bundled runtime (official,
-  // Authenticode-signed, works standalone)
-  fs.copyFileSync(process.execPath, path.join(companion, "node.exe"));
+async function buildWindows(app, companion, zip) {
+  // the bundled runtime: official, Authenticode-signed node.exe
+  fs.copyFileSync(await windowsNode(), path.join(companion, "node.exe"));
   fs.copyFileSync(path.join(realtime, "tray.ps1"), path.join(companion, "tray.ps1"));
 
   // batch files want CRLF; keep everything ASCII so cmd.exe reads it cleanly
@@ -243,21 +241,128 @@ Source code: https://github.com/maksimts-kool/scrshift2
 `),
   );
 
-  // Compress-Archive rather than tar: which tar.exe wins on PATH varies (GNU
-  // tar has no zip; bsdtar sometimes stores instead of deflating)
-  const zip = path.join(out, "SCR-Companion.zip");
-  const res = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-Command",
-      "Compress-Archive -Path 'SCR-Companion' -DestinationPath 'SCR-Companion.zip' -Force",
-    ],
-    { cwd: out, stdio: "inherit" },
-  );
-  if (res.status !== 0) {
-    console.error("zip step failed (PowerShell Compress-Archive)");
-    process.exit(1);
+  writeZip(zip, path.dirname(app), "SCR-Companion");
+}
+
+/** path of an official Windows node.exe to bundle */
+async function windowsNode() {
+  if (process.env.COMPANION_WIN_NODE) return process.env.COMPANION_WIN_NODE;
+  if (process.platform === "win32") return process.execPath;
+  const version = process.version; // same Node the build runs on
+  const cacheDir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "scr-companion");
+  const cached = path.join(cacheDir, `node-${version}-win-x64.exe`);
+  if (fs.existsSync(cached)) return cached;
+
+  const base = `https://nodejs.org/dist/${version}`;
+  console.log(`downloading ${base}/win-x64/node.exe ...`);
+  const get = async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) fail(`couldn't download ${url}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const sums = (await get(`${base}/SHASUMS256.txt`)).toString("utf8");
+  const want = sums.match(/^([0-9a-f]{64})\s+win-x64\/node\.exe$/m)?.[1];
+  if (!want) fail(`no win-x64/node.exe checksum in ${base}/SHASUMS256.txt`);
+  const exe = await get(`${base}/win-x64/node.exe`);
+  const got = crypto.createHash("sha256").update(exe).digest("hex");
+  if (got !== want) fail(`node.exe checksum mismatch (expected ${want}, got ${got})`);
+  fs.mkdirSync(cacheDir, { recursive: true });
+  fs.writeFileSync(cached, exe);
+  return cached;
+}
+
+// ---------- a small deflate zip writer (works the same on every OS) ----------
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** zips `cwd/dir` (recursively) into `file`, paths starting with `dir/` */
+function writeZip(file, cwd, dir) {
+  const entries = [];
+  const walk = (rel) => {
+    entries.push({ name: `${rel}/`, data: null });
+    for (const d of fs.readdirSync(path.join(cwd, rel), { withFileTypes: true })) {
+      const r = `${rel}/${d.name}`;
+      if (d.isDirectory()) walk(r);
+      else entries.push({ name: r, data: fs.readFileSync(path.join(cwd, r)) });
+    }
+  };
+  walk(dir);
+
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.name, "utf8");
+    const raw = e.data ?? Buffer.alloc(0);
+    const body = e.data ? zlib.deflateRawSync(raw, { level: 9 }) : raw;
+    const method = e.data ? 8 : 0;
+    const crc = crc32(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4); // version needed
+    local.writeUInt16LE(0x0800, 6); // UTF-8 names
+    local.writeUInt16LE(method, 8);
+    local.writeUInt16LE(dosTime, 10);
+    local.writeUInt16LE(dosDate, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    parts.push(local, name, body);
+
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0);
+    cen.writeUInt16LE(20, 4); // made by
+    cen.writeUInt16LE(20, 6);
+    cen.writeUInt16LE(0x0800, 8);
+    cen.writeUInt16LE(method, 10);
+    cen.writeUInt16LE(dosTime, 12);
+    cen.writeUInt16LE(dosDate, 14);
+    cen.writeUInt32LE(crc, 16);
+    cen.writeUInt32LE(body.length, 20);
+    cen.writeUInt32LE(raw.length, 24);
+    cen.writeUInt16LE(name.length, 28);
+    cen.writeUInt32LE(e.data ? 0 : 0x10, 38); // directory attribute
+    cen.writeUInt32LE(offset, 42);
+    central.push(cen, name);
+    offset += local.length + name.length + body.length;
   }
-  console.log(`built ${zip} (${mb(zip)} MB), companion v${COMPANION_VERSION}`);
+  const cdSize = central.reduce((n, b) => n + b.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cdSize, 12);
+  end.writeUInt32LE(offset, 16);
+  fs.writeFileSync(file, Buffer.concat([...parts, ...central, end]));
+}
+
+// ---------- build ----------
+
+fs.rmSync(out, { recursive: true, force: true });
+for (const p of platforms) {
+  // each platform gets its own staging folder; the archive holds SCR-Companion/
+  const app = path.join(out, p, "SCR-Companion");
+  const companion = path.join(app, "companion");
+  fs.mkdirSync(companion, { recursive: true });
+  // no npm dependencies: the companion only reads a local file
+  for (const f of ["server.mjs", "api.mjs", "roblox-log.mjs", "applog.mjs", "updates.mjs", "version.mjs"]) {
+    fs.copyFileSync(path.join(realtime, f), path.join(companion, f));
+  }
+  const archive = path.join(out, archiveName(p));
+  if (p === "linux") buildLinux(app, companion, archive);
+  else await buildWindows(app, companion, archive);
+  console.log(`built ${path.relative(root, archive)} (${mb(archive)} MB), companion v${COMPANION_VERSION}`);
 }

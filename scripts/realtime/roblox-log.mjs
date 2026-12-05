@@ -15,6 +15,7 @@
 // log never says which train is the player's — the frontend picks it by
 // matching the planned leg (src/lib/realtime.ts). This module only tails the
 // file and folds it into per-train journeys + station boards.
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,8 @@ const KEEP_MS = 4 * 60 * 60 * 1000;
 const JOURNEY_GAP_MS = 30 * 60 * 1000;
 /** log untouched this long = Roblox probably closed */
 const STALE_MS = 3 * 60 * 1000;
+/** log written this recently = Roblox is running, whatever the process list says */
+const FRESH_MS = 60 * 1000;
 
 // ---------- where Roblox keeps its logs ----------
 
@@ -67,6 +70,54 @@ export function findLatestLog(dirs) {
     }
   }
   return best;
+}
+
+// ---------- is the Roblox client running? ----------
+
+/**
+ * Linux process names (/proc/<pid>/comm, cut at 15 characters) of a Roblox
+ * client: Sober, or the Windows player under Wine/Vinegar.
+ */
+const LINUX_ROBLOX = /^(sober|RobloxPlayerBet|RobloxPlayerBeta\.exe)$/i;
+
+/**
+ * true / false whether a Roblox player process is running on this PC, or null
+ * when that can't be told (the caller then goes by the log alone).
+ */
+export async function isRobloxRunning(platform = process.platform) {
+  try {
+    if (platform === "linux") {
+      for (const pid of await fs.promises.readdir("/proc")) {
+        if (!/^\d+$/.test(pid)) continue;
+        let comm;
+        try {
+          comm = (await fs.promises.readFile(`/proc/${pid}/comm`, "utf8")).trim();
+        } catch {
+          continue; // exited meanwhile
+        }
+        if (LINUX_ROBLOX.test(comm)) return true;
+      }
+      return false;
+    }
+    if (platform === "win32") {
+      const out = await run("tasklist", ["/FI", "IMAGENAME eq RobloxPlayerBeta.exe", "/NH", "/FO", "CSV"]);
+      return /RobloxPlayerBeta\.exe/i.test(out);
+    }
+    if (platform === "darwin") {
+      return (await run("pgrep", ["-x", "RobloxPlayer"]).catch(() => "")).trim() !== "";
+    }
+  } catch {
+    /* fall through */
+  }
+  return null;
+}
+
+function run(cmd, args) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { windowsHide: true, timeout: 5000 }, (err, stdout) =>
+      err ? reject(err) : resolve(stdout),
+    );
+  });
 }
 
 // ---------- line + announcement parsing (pure) ----------
@@ -324,6 +375,10 @@ function applyOnboard(state, e) {
 /** fold one parsed event into the state (mutates) */
 export function applyEvent(state, e) {
   state.lastLineAt = e.at;
+  const enterScr = () => {
+    state.inGame = true;
+    state.scr = true;
+  };
   switch (e.type) {
     case "join":
       // a new server (or a different game): trains from before are gone
@@ -337,20 +392,17 @@ export function applyEvent(state, e) {
       state.userId = e.userId;
       break;
     case "scr":
-      state.inGame = true;
-      state.scr = true;
+      enterScr();
       break;
     case "leave":
       state.inGame = false;
       break;
     case "onboard":
-      state.inGame = true;
-      state.scr = true;
+      enterScr();
       applyOnboard(state, e);
       break;
     case "station": {
-      state.inGame = true;
-      state.scr = true;
+      enterScr();
       const { type: _t, ...board } = e;
       state.boards.push(board);
       if (state.boards.length > 500) state.boards.shift();
@@ -370,12 +422,15 @@ function prune(state, nowMs) {
 }
 
 /** JSON feed the frontend consumes (see LogFeed in src/lib/realtime.ts) */
-export function snapshot(state, { logFile = null, mtimeMs = null, nowMs = Date.now() } = {}) {
+export function snapshot(
+  state,
+  { logFile = null, mtimeMs = null, nowMs = Date.now(), roblox = null } = {},
+) {
   prune(state, nowMs);
   const stale = mtimeMs == null || nowMs - mtimeMs > STALE_MS;
   return {
     logFile,
-    inGame: state.inGame && state.scr && !stale,
+    inGame: state.inGame && state.scr && !stale && roblox !== false,
     stale,
     placeId: state.placeId,
     userId: state.userId,
@@ -392,8 +447,14 @@ export function snapshot(state, { logFile = null, mtimeMs = null, nowMs = Date.n
  * Watches the newest Roblox log in `dirs`, reading appended lines once a
  * second; switches (and starts over) when Roblox opens a newer log.
  */
-export function createLogWatcher({ dirs = defaultLogDirs(), log = () => {} } = {}) {
+export function createLogWatcher({
+  dirs = defaultLogDirs(),
+  log = () => {},
+  robloxRunning = isRobloxRunning,
+} = {}) {
   let state = createLogState();
+  let processSeen = null; // last process-list answer: true / false / null
+  let probing = false;
   let lastSummary = null; // what was last written to the app log
   let file = null;
   let mtimeMs = null;
@@ -431,11 +492,31 @@ export function createLogWatcher({ dirs = defaultLogDirs(), log = () => {} } = {
     }
   }
 
+  /** is Roblox running: the process list, overruled by a log still being written */
+  function robloxNow(nowMs = Date.now()) {
+    if (mtimeMs != null && nowMs - mtimeMs < FRESH_MS) return true;
+    if (processSeen != null) return processSeen;
+    return mtimeMs == null ? null : nowMs - mtimeMs <= STALE_MS;
+  }
+
+  function probe() {
+    if (probing) return;
+    probing = true;
+    Promise.resolve()
+      .then(() => robloxRunning())
+      .then((v) => (processSeen = v ?? null), () => (processSeen = null))
+      .finally(() => {
+        probing = false;
+        logChanges();
+      });
+  }
+
   function tick() {
     try {
       const now = Date.now();
       if (!file || now - lastScan > 5000) {
         lastScan = now;
+        probe();
         const latest = findLatestLog(dirs);
         if (latest && latest.file !== file) {
           log(`Reading Roblox log ${latest.file}`);
@@ -465,6 +546,7 @@ export function createLogWatcher({ dirs = defaultLogDirs(), log = () => {} } = {
         : st.phase === "ready" && st.userId
           ? ` (Roblox user ${st.userId})`
           : "";
+    if (!timer && st.phase === "stopped" && lastSummary === null) return;
     log(`Status: ${summary}${extra}`);
   }
 
@@ -483,7 +565,8 @@ export function createLogWatcher({ dirs = defaultLogDirs(), log = () => {} } = {
     },
     getStatus() {
       const running = timer != null;
-      const feed = snapshot(state, { logFile: file, mtimeMs });
+      const roblox = robloxNow();
+      const feed = snapshot(state, { logFile: file, mtimeMs, roblox });
       let phase = "stopped";
       if (running) {
         if (error) phase = "error";
@@ -500,27 +583,38 @@ export function createLogWatcher({ dirs = defaultLogDirs(), log = () => {} } = {
         stale: feed.stale,
         lastLineAt: feed.lastLineAt,
         error,
+        /** Roblox client running on this PC: true / false / null = can't tell */
+        roblox,
+        /** still in an SCR server, by the log (inGame also needs a live log) */
+        inScr: state.inGame && state.scr,
       };
     },
     getFeed() {
-      return snapshot(state, { logFile: file, mtimeMs });
+      return snapshot(state, { logFile: file, mtimeMs, roblox: robloxNow() });
     },
   };
   return watcher;
+}
+
+/** why the companion is waiting rather than live, in a few words */
+export function waitingReason(st) {
+  if (st.roblox === false || (st.roblox == null && st.stale)) return "Roblox closed";
+  if (st.inScr) return "In SCR, log idle";
+  return "Roblox open, not in SCR";
 }
 
 /** one-line, human-readable form of a watcher status (tray menu, app log) */
 export function statusSummary(st) {
   switch (st.phase) {
     case "ready":
-      return "In SCR - real time is live";
+      return "In SCR - live";
     case "waiting":
-      return st.stale ? "Waiting for SCR (Roblox isn't running)" : "Waiting for SCR (Roblox is open, not in SCR)";
+      return waitingReason(st);
     case "no-log":
       return "No Roblox log found";
     case "error":
-      return `Can't read the Roblox log: ${st.error ?? "unknown error"}`;
+      return `Log error: ${st.error ?? "unknown"}`;
     default:
-      return "Not reading the Roblox log (switch Real time on in the site)";
+      return "Not started";
   }
 }

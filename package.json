@@ -14,7 +14,8 @@
     "test:sim": "node scripts/test-simulate.mts",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:log": "node scripts/test-robloxlog.mts"
+    "test:log": "node scripts/test-robloxlog.mts",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

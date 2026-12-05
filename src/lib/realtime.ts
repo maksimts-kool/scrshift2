@@ -32,9 +32,13 @@ export interface RtStatus {
   stale: boolean;
   lastLineAt: string | null;
   error: string | null;
+  /** Roblox client running on the companion's PC (null = can't tell; older companions leave it out) */
+  roblox?: boolean | null;
+  /** in an SCR server by the log, even if the log has gone quiet */
+  inScr?: boolean;
   /** one-line status, as the tray shows it */
   summary?: string;
-  /** companion version; companions before v2.1.0 don't report one */
+  /** companion version; companions before v2.0 don't report one */
   version?: string;
   /** the companion's own log file */
   appLog?: string | null;

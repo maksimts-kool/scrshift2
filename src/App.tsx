@@ -79,23 +79,83 @@ type Tracking = "off" | "sim" | "rt";
 const data = applyRouteOverrides(rawData as unknown as RoutesData, routeOverrides);
 const RANDOM_OPERATOR = "__random__";
 
-/** portable companion builds; `latest` tracks whatever release carries the assets */
-const COMPANION_RELEASE = "https://github.com/maksimts-kool/scrshift2/releases/latest/download";
+/**
+ * Portable companion builds. Archive names carry the version
+ * (SCR-Companion-v2.1-windows.zip) and a release may cover only one platform,
+ * so the download link is the newest companion release with an archive for
+ * this visitor's OS, looked up on GitHub; the releases page until then.
+ */
+const COMPANION_REPO = "maksimts-kool/scrshift2";
 const isLinux =
   typeof navigator !== "undefined" &&
   /linux/i.test(navigator.userAgent) &&
   !/android/i.test(navigator.userAgent);
 const companionDownload = isLinux
   ? {
-      url: `${COMPANION_RELEASE}/SCR-Companion-linux.tar.gz`,
+      // older releases: SCR-Companion-linux.tar.gz
+      asset: /^SCR-Companion(-v[\d.]+)?-linux\.tar\.gz$/,
       label: "Linux, for Sober",
       start: "start-companion.sh",
     }
   : {
-      url: `${COMPANION_RELEASE}/SCR-Companion.zip`,
+      // older releases: SCR-Companion.zip
+      asset: /^SCR-Companion(-v[\d.]+-windows)?\.zip$/,
       label: "Windows",
       start: "Start Companion.bat",
     };
+
+interface GhRelease {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+  assets: { name: string; browser_download_url: string }[];
+}
+
+let companionUrlLookup: Promise<string | null> | null = null;
+
+/** newest companion archive for this OS, or null if GitHub can't say */
+function findCompanionUrl(): Promise<string | null> {
+  companionUrlLookup ??= fetch(`https://api.github.com/repos/${COMPANION_REPO}/releases?per_page=30`, {
+    headers: { Accept: "application/vnd.github+json" },
+  })
+    .then((res) => (res.ok ? (res.json() as Promise<GhRelease[]>) : []))
+    .then((releases) => {
+      const parts = (tag: string) => tag.replace(/^companion-v/, "").split(".").map(Number);
+      const newer = (a: GhRelease, b: GhRelease) => {
+        const pa = parts(a.tag_name);
+        const pb = parts(b.tag_name);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+          const d = (pb[i] ?? 0) - (pa[i] ?? 0);
+          if (d) return d;
+        }
+        return 0;
+      };
+      for (const r of releases
+        .filter((r) => /^companion-v[\d.]+$/.test(r.tag_name) && !r.draft && !r.prerelease)
+        .sort(newer)) {
+        const a = r.assets.find((x) => companionDownload.asset.test(x.name));
+        if (a) return a.browser_download_url;
+      }
+      return null;
+    })
+    .catch(() => null);
+  return companionUrlLookup;
+}
+
+/** link for the Download buttons: the archive itself once it's known */
+function useCompanionUrl(): string {
+  const [url, setUrl] = useState(`https://github.com/${COMPANION_REPO}/releases`);
+  useEffect(() => {
+    let alive = true;
+    void findCompanionUrl().then((u) => {
+      if (alive && u) setUrl(u);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return url;
+}
 
 const trainByName = new Map(data.trains.map((t) => [t.name, t]));
 
@@ -550,8 +610,9 @@ function DelayControl({
 /** Status strip for real-time mode: log phase, waiting/live/off-plan. */
 /** nudges toward a newer companion: a newer release, or one too old to say */
 function CompanionUpdateNote({ st }: { st: RtStatus }) {
+  const downloadUrl = useCompanionUrl();
   const download = (
-    <Button color="inherit" size="small" href={companionDownload.url} sx={{ whiteSpace: "nowrap" }}>
+    <Button color="inherit" size="small" href={downloadUrl} sx={{ whiteSpace: "nowrap" }}>
       Download
     </Button>
   );
@@ -636,7 +697,13 @@ function RtBanner({
   if (st.phase === "waiting") {
     return (
       <Alert severity="info">
-        Companion ready — {st.stale ? "Roblox isn't running" : "not in SCR right now"}.
+        Companion ready —{" "}
+        {st.roblox === false || (st.roblox == null && st.stale)
+          ? "Roblox isn't running"
+          : st.inScr
+            ? "in SCR, but nothing new in the log"
+            : "not in SCR right now"}
+        .
         Join Stepford County Railway on this PC and real time picks it up from the game
         log.
       </Alert>
@@ -879,6 +946,7 @@ function ShiftView({
 }
 
 export default function App() {
+  const companionUrl = useCompanionUrl();
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const theme = useMemo(
     () =>
@@ -1338,7 +1406,7 @@ export default function App() {
                   <Button
                     color="inherit"
                     size="small"
-                    href={companionDownload.url}
+                    href={companionUrl}
                     sx={{ whiteSpace: "nowrap" }}
                   >
                     Download

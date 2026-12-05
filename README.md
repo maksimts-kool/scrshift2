@@ -10,7 +10,8 @@ Built with React + Vite + TypeScript + Material UI.
 | --- | --- |
 | `npm run dev` | Start the app at http://localhost:5173 (includes the real-time companion) |
 | `npm run rt` | Standalone real-time companion for the deployed site (see below) |
-| `npm run package:companion` | Build the portable companion for non-dev users (Windows zip or Linux tarball, for the OS it runs on) |
+| `npm run package:companion` | Build the portable companion for non-dev users (`-- windows linux` for both; default: this OS) |
+| `npm run release` | Build both companion archives and publish them as a GitHub release (see below) |
 | `npm run build` | Type-check and build for production (`dist/`) |
 | `npm run scrape` | Refresh `src/data/routes.json` from the wiki (run after game updates) |
 | `npm test` | Simulate 1000 shifts + unit-test the real-time and simulate logic |
@@ -114,12 +115,12 @@ sharing the same API ([scripts/realtime/api.mjs](scripts/realtime/api.mjs)):
 portable download — no login, no browser automation, no npm dependencies —
 and the site's Real time banner links the right one for the visitor's OS:
 
-- **Windows** — [SCR-Companion.zip](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion.zip):
+- **Windows** — `SCR-Companion-v<version>-windows.zip` ([releases](https://github.com/maksimts-kool/scrshift2/releases)):
   `node.exe` + the scripts; unzip, double-click **Start Companion.bat**. It
   runs as a tray icon ([tray.ps1](scripts/realtime/tray.ps1), plain Windows
   Forms); `Start Companion (console).bat` runs it in a window for
   troubleshooting.
-- **Linux** — [SCR-Companion-linux.tar.gz](https://github.com/maksimts-kool/scrshift2/releases/latest/download/SCR-Companion-linux.tar.gz):
+- **Linux** — `SCR-Companion-v<version>-linux.tar.gz` ([releases](https://github.com/maksimts-kool/scrshift2/releases)):
   the scripts + `start-companion.sh`, which runs on the system's Node.js 18+
   (`sudo dnf install nodejs` / `sudo apt install nodejs`) as a tray icon
   ([tray.py](scripts/realtime/tray.py): StatusNotifierItem over D-Bus via
@@ -131,8 +132,11 @@ The tray icon is a train on a coloured dot — green = in SCR and live, amber =
 waiting for the game, red = problem (tooltip says what) — click it to open the
 site. Right-click for:
 
-- **SCR companion v2.1.0** — the version (opens its release page)
-- **Status: …** — what it's doing, in words (click for the companion log)
+- **SCR companion v2.1** and **Status: …** — information lines, not
+  clickable. The status is a few words: *In SCR - live*, *Roblox closed*,
+  *Roblox open, not in SCR*, *In SCR, log idle*, *No Roblox log found*,
+  *Log error: …* ("Roblox closed" comes from the process list —
+  `sober`/`RobloxPlayerBeta` — not just a quiet log)
 - **Open shift generator**, **Open companion log**, **Open Roblox log folder**
 - **Check for updates** — becomes **Download update vX…** when a newer
   release is out; the companion also checks by itself at start and every 6 h
@@ -157,13 +161,26 @@ the public GitHub releases list and picks the newest non-draft, non-prerelease
 tag `companion-v<version>`, compared with
 [`version.mjs`](scripts/realtime/version.mjs). `/api/rt/status` reports
 `version`, `summary`, `appLog` and `update`; the site shows a notice when the
-companion is outdated, or too old to report a version (before 2.1.0).
+companion is outdated, or too old to report a version (before 2.0).
 
-`npm run package:companion` builds the one for the OS it runs on (output in
-`dist-companion/`) — the zip on Windows, the tarball on Linux. To release:
-bump `COMPANION_VERSION` in `scripts/realtime/version.mjs`, build, and publish
-a GitHub release tagged `companion-v<that version>` with the assets, **keeping
-the file names**; the site links `releases/latest/download/<name>`.
+**Releasing** — versions have two parts (`2.1`). With a clean `main` and `gh`
+signed in:
+
+```bash
+npm run release                     # version.mjs's version if unreleased, else next minor
+npm run release -- 3.0              # a given version (or --major)
+npm run release -- --platforms linux --notes "Fixes the tray on GNOME"
+npm run release -- --dry-run        # build + show what it would do, change nothing
+```
+
+It sets `COMPANION_VERSION`, runs the tests, builds
+`SCR-Companion-v<version>-windows.zip` and `-linux.tar.gz` (the Windows build
+works from Linux: it downloads the official `node.exe` for the running Node
+version, checks it against nodejs.org's SHASUMS256.txt and caches it in
+`~/.cache/scr-companion`), commits, tags `companion-v<version>`, pushes, and
+publishes the release **"v<version> (Windows, Linux)"** with notes from the
+commit subjects since the last release. The site's Download button asks the
+GitHub API for the newest release with an archive for the visitor's OS.
 
 ## Project layout
 

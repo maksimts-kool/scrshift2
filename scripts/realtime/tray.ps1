@@ -18,7 +18,6 @@ $server = Join-Path $here 'server.mjs'
 $port = if ($env:RT_PORT) { $env:RT_PORT } else { '8788' }
 $api = "http://127.0.0.1:$port/api/rt"
 $site = 'https://scrshift2.vercel.app'
-$releases = 'https://github.com/maksimts-kool/scrshift2/releases'
 $script:version = $null
 $script:appLog = $null
 $script:update = $null       # last update-check result from the companion
@@ -76,14 +75,11 @@ function Open-AppLog {
 }
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$script:versionItem = New-Object System.Windows.Forms.ToolStripMenuItem 'SCR companion'
+# header lines: labels, so they show information but can't be clicked
+$script:versionItem = New-Object System.Windows.Forms.ToolStripLabel 'SCR companion'
 $script:versionItem.Font = New-Object System.Drawing.Font($script:versionItem.Font, [System.Drawing.FontStyle]::Bold)
-$script:versionItem.add_Click({
-    if ($script:version) { Start-Process "$releases/tag/companion-v$($script:version)" } else { Start-Process $releases }
-})
 [void]$menu.Items.Add($script:versionItem)
-$script:statusItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Status: Starting...'
-$script:statusItem.add_Click({ Open-AppLog })
+$script:statusItem = New-Object System.Windows.Forms.ToolStripLabel 'Status: Starting...'
 [void]$menu.Items.Add($script:statusItem)
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 $open = New-Object System.Windows.Forms.ToolStripMenuItem 'Open shift generator'
