@@ -2,7 +2,7 @@
 // `npm run release`, which bumps it, builds, tags `companion-v<version>` and
 // publishes the GitHub release. The update check compares this against the
 // newest such tag, and the site warns about companions too old to report one.
-export const COMPANION_VERSION = "2.2";
+export const COMPANION_VERSION = "2.3";
 
 /** where the companion releases live (GitHub owner/repo) */
 export const RELEASES_REPO = "maksimts-kool/scrshift2";
