@@ -26,8 +26,19 @@
 // with origin, and the GitHub CLI (`gh`) signed in.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+// rustup puts cargo in ~/.cargo/bin, which a shell only has on PATH once
+// ~/.cargo/env is sourced: add it, so the Rust tests run either way
+{
+  const cargoBin = path.join(process.env.CARGO_HOME || path.join(os.homedir(), ".cargo"), "bin");
+  const dirs = (process.env.PATH ?? "").split(path.delimiter);
+  if (fs.existsSync(cargoBin) && !dirs.includes(cargoBin)) {
+    process.env.PATH = [...dirs, cargoBin].join(path.delimiter);
+  }
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BRANCH = "main";
