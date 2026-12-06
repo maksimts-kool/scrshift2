@@ -126,29 +126,28 @@ function bootFromUrl() {
 }
 
 /**
- * Portable companion builds. Archive names carry the version
- * (SCR-Companion-v2.1-windows.zip) and a release may cover only one platform,
- * so the download link is the newest companion release with an archive for
- * this visitor's OS, looked up on GitHub; the releases page until then.
+ * Companion downloads (native .exe / .rpm / .deb, falling back to older
+ * portable archives). Looked up on GitHub Releases for the visitor's OS;
+ * defaults to the releases page until resolved.
  */
 const COMPANION_REPO = "maksimts-kool/scrshift2";
+const COMPANION_RELEASES_URL = `https://github.com/${COMPANION_REPO}/releases`;
 const isLinux =
   typeof navigator !== "undefined" &&
   /linux/i.test(navigator.userAgent) &&
   !/android/i.test(navigator.userAgent);
-const companionDownload = isLinux
-  ? {
-      // older releases: SCR-Companion-linux.tar.gz
-      asset: /^SCR-Companion(-v[\d.]+)?-linux\.tar\.gz$/,
-      label: "Linux, for Sober",
-      start: "start-companion.sh",
-    }
-  : {
-      // older releases: SCR-Companion.zip
-      asset: /^SCR-Companion(-v[\d.]+-windows)?\.zip$/,
-      label: "Windows",
-      start: "Start Companion.bat",
-    };
+
+interface CompanionDownloadLink {
+  label: string;
+  url: string;
+}
+
+interface CompanionDownloads {
+  osLabel: string;
+  instruction: string;
+  primaryUrl: string;
+  links: CompanionDownloadLink[];
+}
 
 interface GhRelease {
   tag_name: string;
@@ -157,11 +156,11 @@ interface GhRelease {
   assets: { name: string; browser_download_url: string }[];
 }
 
-let companionUrlLookup: Promise<string | null> | null = null;
+let companionLookup: Promise<CompanionDownloadLink[] | null> | null = null;
 
-/** newest companion archive for this OS, or null if GitHub can't say */
-function findCompanionUrl(): Promise<string | null> {
-  companionUrlLookup ??= fetch(`https://api.github.com/repos/${COMPANION_REPO}/releases?per_page=30`, {
+/** newest companion installer/package links for this OS, or null if GitHub can't say */
+function findCompanionDownloads(): Promise<CompanionDownloadLink[] | null> {
+  companionLookup ??= fetch(`https://api.github.com/repos/${COMPANION_REPO}/releases?per_page=30`, {
     headers: { Accept: "application/vnd.github+json" },
   })
     .then((res) => (res.ok ? (res.json() as Promise<GhRelease[]>) : []))
@@ -179,28 +178,59 @@ function findCompanionUrl(): Promise<string | null> {
       for (const r of releases
         .filter((r) => /^companion-v[\d.]+$/.test(r.tag_name) && !r.draft && !r.prerelease)
         .sort(newer)) {
-        const a = r.assets.find((x) => companionDownload.asset.test(x.name));
-        if (a) return a.browser_download_url;
+        if (isLinux) {
+          const rpm = r.assets.find((x) => /^SCR-Companion(-v[\d.]+)?-linux.*\.rpm$/i.test(x.name));
+          const deb = r.assets.find((x) => /^SCR-Companion(-v[\d.]+)?-linux.*\.deb$/i.test(x.name));
+          if (rpm || deb) {
+            const links: CompanionDownloadLink[] = [];
+            if (rpm) links.push({ label: ".rpm", url: rpm.browser_download_url });
+            if (deb) links.push({ label: ".deb", url: deb.browser_download_url });
+            return links;
+          }
+          const legacy = r.assets.find((x) => /^SCR-Companion(-v[\d.]+)?-linux\.tar\.gz$/i.test(x.name));
+          if (legacy) return [{ label: "Download", url: legacy.browser_download_url }];
+        } else {
+          const setup = r.assets.find((x) => /^SCR-Companion(-v[\d.]+)?-windows-setup\.exe$/i.test(x.name));
+          if (setup) return [{ label: "Download .exe", url: setup.browser_download_url }];
+          const portable = r.assets.find((x) => /^SCR-Companion(-v[\d.]+)?-windows\.exe$/i.test(x.name));
+          if (portable) return [{ label: "Download .exe", url: portable.browser_download_url }];
+          const legacy = r.assets.find((x) => /^SCR-Companion(-v[\d.]+-windows)?\.zip$/i.test(x.name));
+          if (legacy) return [{ label: "Download", url: legacy.browser_download_url }];
+        }
       }
       return null;
     })
     .catch(() => null);
-  return companionUrlLookup;
+  return companionLookup;
 }
 
-/** link for the Download buttons: the archive itself once it's known */
-function useCompanionUrl(): string {
-  const [url, setUrl] = useState(`https://github.com/${COMPANION_REPO}/releases`);
+/** resolved download links for the visitor's OS */
+function useCompanionDownloads(): CompanionDownloads {
+  const [links, setLinks] = useState<CompanionDownloadLink[]>([
+    { label: "Download", url: COMPANION_RELEASES_URL },
+  ]);
   useEffect(() => {
     let alive = true;
-    void findCompanionUrl().then((u) => {
-      if (alive && u) setUrl(u);
+    void findCompanionDownloads().then((found) => {
+      if (alive && found?.length) setLinks(found);
     });
     return () => {
       alive = false;
     };
   }, []);
-  return url;
+  return isLinux
+    ? {
+        osLabel: "Linux, for Sober",
+        instruction: "Install the package and open SCR Companion — this page connects by itself.",
+        primaryUrl: links[0]?.url ?? COMPANION_RELEASES_URL,
+        links,
+      }
+    : {
+        osLabel: "Windows",
+        instruction: "Download and run SCR Companion — this page connects by itself.",
+        primaryUrl: links[0]?.url ?? COMPANION_RELEASES_URL,
+        links,
+      };
 }
 
 const trainByName = new Map(data.trains.map((t) => [t.name, t]));
@@ -725,9 +755,9 @@ function LegCard({ leg, index, rt }: { leg: ShiftLeg; index: number; rt?: LegRt 
 /** Status strip for real-time mode: log phase, waiting/live/off-plan. */
 /** nudges toward a newer companion: a newer release, or one too old to say */
 function CompanionUpdateNote({ st }: { st: RtStatus }) {
-  const downloadUrl = useCompanionUrl();
+  const downloads = useCompanionDownloads();
   const download = (
-    <Button color="inherit" size="small" href={downloadUrl} sx={{ whiteSpace: "nowrap" }}>
+    <Button color="inherit" size="small" href={downloads.primaryUrl} sx={{ whiteSpace: "nowrap" }}>
       Download
     </Button>
   );
@@ -977,7 +1007,7 @@ function ShiftView({
 }
 
 export default function App() {
-  const companionUrl = useCompanionUrl();
+  const companionDownloads = useCompanionDownloads();
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const theme = useMemo(
     () =>
@@ -1379,19 +1409,23 @@ export default function App() {
             <Alert
               severity="info"
               action={
-                <Button
-                  color="inherit"
-                  size="small"
-                  href={companionUrl}
-                  sx={{ whiteSpace: "nowrap" }}
-                >
-                  Download
-                </Button>
+                <Stack direction="row" spacing={0.5}>
+                  {companionDownloads.links.map((item) => (
+                    <Button
+                      key={item.label}
+                      color="inherit"
+                      size="small"
+                      href={item.url}
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
+                      {item.label}
+                    </Button>
+                  ))}
+                </Stack>
               }
             >
-              Real time needs the free companion on your gaming PC ({companionDownload.label}).
-              Download, unpack, run <b>{companionDownload.start}</b> — this page connects by
-              itself.{" "}
+              Real time needs the free companion on your gaming PC ({companionDownloads.osLabel}).{" "}
+              {companionDownloads.instruction}{" "}
               <Link
                 href="https://github.com/maksimts-kool/scrshift2"
                 target="_blank"

@@ -10,11 +10,12 @@ Built with React + Vite + TypeScript + Material UI.
 | --- | --- |
 | `npm run dev` | Start the app at http://localhost:5173 (includes the real-time companion) |
 | `npm run rt` | Standalone real-time companion for the deployed site (see below) |
-| `npm run package:companion` | Build the portable companion for non-dev users (`-- windows linux` for both; default: this OS) |
-| `npm run release` | Build both companion archives and publish them as a GitHub release (see below) |
+| `npm run package:companion` | Build native companion executables/packages (`-- windows linux` for both; default: this OS) |
+| `npm run release` | Build companion packages and publish them as a GitHub release (CI also adds Windows Setup `.exe`) |
 | `npm run build` | Type-check and build for production (`dist/`) |
 | `npm run scrape` | Refresh `src/data/routes.json` from the wiki (run after game updates) |
 | `npm test` | Generate 1000 test shifts + unit-test the real-time logic |
+| `npm run test:companion` | Run the native Go companion unit tests |
 | `npm run test:rt` | Just the real-time matching/estimation tests |
 | `npm run test:log` | Just the Roblox-log parser + train-picking tests |
 
@@ -99,22 +100,10 @@ sharing the same API ([scripts/realtime/api.mjs](scripts/realtime/api.mjs)):
   `RT_ALLOW_ORIGIN=https://your.domain`, e.g. when the site moves to a custom
   domain).
 
-**For players (no dev tools):** the same standalone companion ships as a
-portable download — no login, no browser automation, no npm dependencies —
-and the site's Real time banner links the right one for the visitor's OS:
+**For players (no dev tools):** the standalone companion ships as a native single-binary executable (`companion/`, written in Go — zero Node.js, Python, or PowerShell dependencies) packaged for each OS, and the site's Real time banner links the right one for the visitor's OS:
 
-- **Windows** — `SCR-Companion-v<version>-windows.zip` ([releases](https://github.com/maksimts-kool/scrshift2/releases)):
-  `node.exe` + the scripts; unzip, double-click **Start Companion.bat**. It
-  runs as a tray icon ([tray.ps1](scripts/realtime/tray.ps1), plain Windows
-  Forms); `Start Companion (console).bat` runs it in a window for
-  troubleshooting.
-- **Linux** — `SCR-Companion-v<version>-linux.tar.gz` ([releases](https://github.com/maksimts-kool/scrshift2/releases)):
-  the scripts + `start-companion.sh`, which runs on the system's Node.js 18+
-  (`sudo dnf install nodejs` / `sudo apt install nodejs`) as a tray icon
-  ([tray.py](scripts/realtime/tray.py): StatusNotifierItem over D-Bus via
-  python3-gi, so KDE Plasma, Cinnamon, XFCE, GNOME with the AppIndicator
-  extension). With no tray host it opens a terminal window instead. KDE
-  note: the panel needs a **System Tray** widget for the icon to show.
+- **Windows** — `SCR-Companion-v<version>-windows-setup.exe` (installer) and `SCR-Companion-v<version>-windows.exe` (standalone executable) on [releases](https://github.com/maksimts-kool/scrshift2/releases). Installs per-user with a Start Menu shortcut and runs silently in the system tray (native Win32 `Shell_NotifyIconW`).
+- **Linux** — `SCR-Companion-v<version>-linux-x86_64.rpm` (Fedora / RHEL / openSUSE) and `SCR-Companion-v<version>-linux-amd64.deb` (Ubuntu / Debian) on [releases](https://github.com/maksimts-kool/scrshift2/releases). Installs `/usr/bin/scr-companion`, an Applications menu entry, and icons; speaks StatusNotifierItem over D-Bus directly (KDE Plasma, Cinnamon, XFCE, GNOME with the AppIndicator extension) and falls back to foreground terminal mode when no tray host is running. KDE note: the panel needs a **System Tray** widget for the icon to show.
 
 The tray icon is a train on a coloured dot — green = in SCR and live, amber =
 waiting for the game, red = problem (tooltip says what) — click it to open the
@@ -161,19 +150,13 @@ npm run release -- --platforms linux --notes "Fixes the tray on GNOME"
 npm run release -- --dry-run        # build + show what it would do, change nothing
 ```
 
-It sets `COMPANION_VERSION`, runs the tests, builds
-`SCR-Companion-v<version>-windows.zip` and `-linux.tar.gz` (the Windows build
-works from Linux: it downloads the official `node.exe` for the running Node
-version, checks it against nodejs.org's SHASUMS256.txt and caches it in
-`~/.cache/scr-companion`), commits, tags `companion-v<version>`, pushes, and
-publishes the release **"v<version> (Windows, Linux)"** with notes from the
-commit subjects since the last release. The site's Download button asks the
-GitHub API for the newest release with an archive for the visitor's OS.
+It sets `COMPANION_VERSION` (in both `scripts/realtime/version.mjs` and `companion/internal/version/version.go`), runs the JS and Go tests, builds native packages (`SCR-Companion-v<version>-linux-x86_64.rpm`, `-linux-amd64.deb`, `-windows.exe`, plus `-windows-setup.exe` on Windows / GitHub Actions), commits, tags `companion-v<version>`, pushes, and publishes the release. Pushing a `companion-v*` tag also triggers `.github/workflows/release-companion.yml`, which builds all Linux and Windows installers natively and attaches them to the GitHub Release.
 
 ## Project layout
 
+- [`companion/`](companion/) — native Go companion executable (Roblox log tailer + parser + HTTP API + native Linux D-Bus & Windows Win32 trays + `.rpm`/`.deb`/Inno Setup packaging)
 - [`scripts/scrape.mjs`](scripts/scrape.mjs) — wiki scraper (MediaWiki API, parses the route list + each route's page)
-- [`scripts/realtime/`](scripts/realtime/) — real-time companion (Roblox log tailer + announcement parser + shared API + Vite plugin + standalone server + tray front ends)
+- [`scripts/realtime/`](scripts/realtime/) — JS real-time companion (used by `npm run dev` Vite dev middleware and JS unit tests)
 - [`src/data/routes.json`](src/data/routes.json) — bundled route snapshot (generated; date shown in the app footer)
 - [`src/lib/generator.ts`](src/lib/generator.ts) — shift-chaining logic
 - [`src/lib/shiftId.ts`](src/lib/shiftId.ts) — shift links + saved real-time progress

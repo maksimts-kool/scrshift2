@@ -1,0 +1,32 @@
+name: scr-companion
+arch: amd64
+platform: linux
+version: "${COMPANION_VERSION}"
+release: "1"
+section: utils
+priority: optional
+maintainer: "SCR Shift Generator <https://github.com/maksimts-kool/scrshift2>"
+description: |
+  Real-time companion for the SCR Virtual Shift Generator.
+  Reads local Roblox/Sober train announcements and serves live shift updates
+  to https://scrshift2.vercel.app from the system tray.
+homepage: https://github.com/maksimts-kool/scrshift2
+license: MIT
+
+contents:
+  - src: ./build/scr-companion-linux-amd64
+    dst: /usr/bin/scr-companion
+    file_info:
+      mode: 0755
+  - src: ./packaging/scr-companion.desktop
+    dst: /usr/share/applications/scr-companion.desktop
+    file_info:
+      mode: 0644
+  - src: ./packaging/icons/scr-companion.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/scr-companion.svg
+    file_info:
+      mode: 0644
+  - src: ./packaging/icons/scr-companion-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/scr-companion.png
+    file_info:
+      mode: 0644

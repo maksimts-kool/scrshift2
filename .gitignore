@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 dist-companion
+companion/build
+companion/cmd/scr-companion/rsrc_windows_*.syso
 *.local
 
 # persistent Chrome profile holding the SCR login session

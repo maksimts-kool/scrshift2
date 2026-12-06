@@ -24,10 +24,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMPANION_VERSION, PLATFORMS, archiveName } from "./realtime/version.mjs";
+import { COMPANION_VERSION, PLATFORMS } from "./realtime/version.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const versionFile = path.join(root, "scripts", "realtime", "version.mjs");
+const goVersionFile = path.join(root, "companion", "internal", "version", "version.go");
 const BRANCH = "main";
 
 // ---------- arguments ----------
@@ -159,18 +160,24 @@ if (!notes) {
   notes = subjects.length ? subjects.map((s) => `- ${s}`).join("\n") : "- Maintenance release";
 }
 const downloads = platforms
-  .map((p) => `- **${PLATFORMS[p].label}**: \`${archiveName(p, version)}\``)
+  .map((p) => `- **${PLATFORMS[p].label}**: ${PLATFORMS[p].files(version).map((f) => `\`${f}\``).join(" / ")}`)
   .join("\n");
-const body = `${notes}\n\n### Download\n${downloads}\n\nUnpack it and run the start script; see README.txt inside. Updating: quit the old companion, unpack the new one over (or next to) it, start it.`;
+const body = `${notes}\n\n### Download\n${downloads}\n\n- **Windows**: run the installer (\`-windows-setup.exe\`) or the standalone \`.exe\`.\n- **Linux**: install the \`.rpm\` (Fedora / openSUSE) or \`.deb\` (Ubuntu / Debian) package and launch **SCR Companion** from your Applications menu.`;
 
 // ---------- build ----------
 
-// until the release commit exists, any exit puts version.mjs back as it was
+// until the release commit exists, any exit puts version files back as they were
 const originalVersionFile = fs.readFileSync(versionFile, "utf8");
+const originalGoVersionFile = fs.readFileSync(goVersionFile, "utf8");
 let keepVersionFile = false;
 process.on("exit", () => {
-  if (!keepVersionFile && fs.readFileSync(versionFile, "utf8") !== originalVersionFile) {
-    fs.writeFileSync(versionFile, originalVersionFile);
+  if (!keepVersionFile) {
+    if (fs.readFileSync(versionFile, "utf8") !== originalVersionFile) {
+      fs.writeFileSync(versionFile, originalVersionFile);
+    }
+    if (fs.readFileSync(goVersionFile, "utf8") !== originalGoVersionFile) {
+      fs.writeFileSync(goVersionFile, originalGoVersionFile);
+    }
   }
 });
 {
@@ -182,18 +189,29 @@ process.on("exit", () => {
     );
     if (next === originalVersionFile) die("couldn't find COMPANION_VERSION in version.mjs");
     fs.writeFileSync(versionFile, next);
+
+    const nextGo = originalGoVersionFile.replace(
+      /var Version = "[^"]*"/,
+      `var Version = "${version}"`,
+    );
+    if (nextGo === originalGoVersionFile) die("couldn't find Version in companion/internal/version/version.go");
+    fs.writeFileSync(goVersionFile, nextGo);
   }
 
   if (!skipTests) {
     step("Running tests");
     sh("npm", ["test", "--silent"], { show: true });
+    sh("npm", ["run", "test:companion", "--silent"], { show: true });
   }
 
   step(`Building ${platforms.join(", ")}`);
   // a fresh process, so it reads the new version.mjs
   sh(process.execPath, [path.join(root, "scripts", "package-companion.mjs"), ...platforms], { show: true });
-  const assets = platforms.map((p) => path.join(root, "dist-companion", archiveName(p, version)));
-  for (const a of assets) if (!fs.existsSync(a)) die(`build didn't produce ${a}`);
+  const expectedFiles = platforms.flatMap((p) => PLATFORMS[p].files(version));
+  const assets = expectedFiles
+    .map((f) => path.join(root, "dist-companion", f))
+    .filter((p) => fs.existsSync(p));
+  if (!assets.length) die("build didn't produce any release assets in dist-companion/");
 
   if (dryRun) {
     console.log(`\nDry run: built ${assets.map((a) => path.basename(a)).join(", ")}.`);
@@ -204,7 +222,7 @@ process.on("exit", () => {
 
   step(`Committing and tagging ${tag}`);
   if (version !== COMPANION_VERSION) {
-    sh("git", ["add", versionFile]);
+    sh("git", ["add", versionFile, goVersionFile]);
     sh("git", ["commit", "--quiet", "-m", `Release companion v${version}`]);
   }
   keepVersionFile = true;

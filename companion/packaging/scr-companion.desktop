@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SCR Companion
+GenericName=Stepford County Railway Real-Time Companion
+Comment=Follow your Stepford County Railway driving in real time
+Exec=/usr/bin/scr-companion
+Icon=scr-companion
+Terminal=false
+Categories=Game;Utility;
+Keywords=SCR;Roblox;Stepford;Train;Shift;
+StartupNotify=false

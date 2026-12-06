@@ -10,6 +10,7 @@
     "build": "tsc -b && vite build",
     "scrape": "node scripts/scrape.mjs",
     "test": "node scripts/test-generator.mts && node scripts/test-realtime.mts && node scripts/test-robloxlog.mts",
+    "test:companion": "cd companion && go test -v ./...",
     "test:rt": "node scripts/test-realtime.mts",
     "lint": "oxlint",
     "preview": "vite preview",
