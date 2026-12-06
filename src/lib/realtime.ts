@@ -2,7 +2,7 @@ import type { Shift, ShiftLeg, Train } from "../types";
 import { TURNAROUND_MIN } from "./generator.ts";
 
 /**
- * Client + pure logic for real-time mode. A companion (scripts/realtime/)
+ * Client + pure logic for real-time mode. A native Go companion (companion/)
  * running on the player's PC tails the Roblox client log, where SCR prints
  * every train announcement it plays, and serves it as a feed of per-train
  * journeys plus the station boards near the player. (It used to scrape the

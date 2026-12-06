@@ -14,21 +14,21 @@
 //                                      nothing in git or on GitHub
 //   --skip-tests                       don't run `npm test` first
 //
-// It sets COMPANION_VERSION, runs the tests, builds every platform's archive
-// (scripts/package-companion.mjs), commits "Release companion vX.Y", tags
-// companion-vX.Y, pushes both, and creates the GitHub release
-// "vX.Y (Windows, Linux)" with the archives attached. Needs a clean working
-// tree on main, up to date with origin, and the GitHub CLI (`gh`) signed in.
+// It sets companion/internal/version/version.go, runs the JS and Go tests,
+// builds every platform's native package (scripts/package-companion.mjs),
+// commits "Release companion vX.Y", tags companion-vX.Y, pushes both, and
+// creates the GitHub release "vX.Y (Windows, Linux)" with the packages attached.
+// Needs a clean working tree on main, up to date with origin, and the GitHub CLI
+// (`gh`) signed in.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMPANION_VERSION, PLATFORMS } from "./realtime/version.mjs";
+import { GO_VERSION_FILE, PLATFORMS, readCompanionVersion } from "./companion-meta.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const versionFile = path.join(root, "scripts", "realtime", "version.mjs");
-const goVersionFile = path.join(root, "companion", "internal", "version", "version.go");
+const COMPANION_VERSION = readCompanionVersion();
 const BRANCH = "main";
 
 // ---------- arguments ----------
@@ -166,36 +166,23 @@ const body = `${notes}\n\n### Download\n${downloads}\n\n- **Windows**: run the i
 
 // ---------- build ----------
 
-// until the release commit exists, any exit puts version files back as they were
-const originalVersionFile = fs.readFileSync(versionFile, "utf8");
-const originalGoVersionFile = fs.readFileSync(goVersionFile, "utf8");
+// until the release commit exists, any exit puts version.go back as it was
+const originalGoVersionFile = fs.readFileSync(GO_VERSION_FILE, "utf8");
 let keepVersionFile = false;
 process.on("exit", () => {
-  if (!keepVersionFile) {
-    if (fs.readFileSync(versionFile, "utf8") !== originalVersionFile) {
-      fs.writeFileSync(versionFile, originalVersionFile);
-    }
-    if (fs.readFileSync(goVersionFile, "utf8") !== originalGoVersionFile) {
-      fs.writeFileSync(goVersionFile, originalGoVersionFile);
-    }
+  if (!keepVersionFile && fs.readFileSync(GO_VERSION_FILE, "utf8") !== originalGoVersionFile) {
+    fs.writeFileSync(GO_VERSION_FILE, originalGoVersionFile);
   }
 });
 {
   if (version !== COMPANION_VERSION) {
-    step(`Setting COMPANION_VERSION to ${version}`);
-    const next = originalVersionFile.replace(
-      /export const COMPANION_VERSION = "[^"]*";/,
-      `export const COMPANION_VERSION = "${version}";`,
-    );
-    if (next === originalVersionFile) die("couldn't find COMPANION_VERSION in version.mjs");
-    fs.writeFileSync(versionFile, next);
-
+    step(`Setting companion version to ${version}`);
     const nextGo = originalGoVersionFile.replace(
       /var Version = "[^"]*"/,
       `var Version = "${version}"`,
     );
     if (nextGo === originalGoVersionFile) die("couldn't find Version in companion/internal/version/version.go");
-    fs.writeFileSync(goVersionFile, nextGo);
+    fs.writeFileSync(GO_VERSION_FILE, nextGo);
   }
 
   if (!skipTests) {
@@ -205,7 +192,7 @@ process.on("exit", () => {
   }
 
   step(`Building ${platforms.join(", ")}`);
-  // a fresh process, so it reads the new version.mjs
+  // a fresh process, so it reads the updated version.go
   sh(process.execPath, [path.join(root, "scripts", "package-companion.mjs"), ...platforms], { show: true });
   const expectedFiles = platforms.flatMap((p) => PLATFORMS[p].files(version));
   const assets = expectedFiles
@@ -222,7 +209,7 @@ process.on("exit", () => {
 
   step(`Committing and tagging ${tag}`);
   if (version !== COMPANION_VERSION) {
-    sh("git", ["add", versionFile, goVersionFile]);
+    sh("git", ["add", GO_VERSION_FILE]);
     sh("git", ["commit", "--quiet", "-m", `Release companion v${version}`]);
   }
   keepVersionFile = true;

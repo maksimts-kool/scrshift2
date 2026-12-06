@@ -15,7 +15,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMPANION_VERSION, PLATFORMS } from "./realtime/version.mjs";
+import { PLATFORMS, readCompanionVersion } from "./companion-meta.mjs";
+
+const COMPANION_VERSION = readCompanionVersion();
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const companionDir = path.join(root, "companion");

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "rt": "node scripts/realtime/server.mjs",
+    "rt": "cd companion && go run ./cmd/scr-companion --no-tray",
     "package:companion": "node scripts/package-companion.mjs",
     "build": "tsc -b && vite build",
     "scrape": "node scripts/scrape.mjs",

@@ -8,8 +8,8 @@ Built with React + Vite + TypeScript + Material UI.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Start the app at http://localhost:5173 (includes the real-time companion) |
-| `npm run rt` | Standalone real-time companion for the deployed site (see below) |
+| `npm run dev` | Start the web app at http://localhost:5173 (connects to the local companion on `127.0.0.1:8788`) |
+| `npm run rt` | Run the Go real-time companion from source in foreground (`--no-tray`) |
 | `npm run package:companion` | Build native companion executables/packages (`-- windows linux` for both; default: this OS) |
 | `npm run release` | Build companion packages and publish them as a GitHub release (CI also adds Windows Setup `.exe`) |
 | `npm run build` | Type-check and build for production (`dist/`) |
@@ -54,7 +54,7 @@ disk:
 [FLog::CreatorOutput] Playing onboard announcement on {718996f4-…}: Approaching/Cadoxton/./MindTheGap
 ```
 
-A **companion** process ([scripts/realtime/roblox-log.mjs](scripts/realtime/roblox-log.mjs))
+A **companion** process ([companion/internal/roblox/](companion/internal/roblox/))
 tails the newest log and folds it into:
 
 - **journeys** — onboard announcements arrive for *every* train in the server,
@@ -86,19 +86,9 @@ Where the log lives (found automatically; `RT_LOG_DIR` overrides):
 | Linux ([Sober](https://sober.vinegarhq.org)) | `~/.var/app/org.vinegarhq.Sober/data/sober/appData/logs` |
 | macOS | `~/Library/Logs/Roblox` |
 
-The companion has to run **on the PC where you play**, and runs in two ways,
-sharing the same API ([scripts/realtime/api.mjs](scripts/realtime/api.mjs)):
+The companion has to run **on the PC where you play** and hosts its local HTTP API ([companion/internal/api/api.go](companion/internal/api/api.go)) on `http://127.0.0.1:8788`:
 
-- **`npm run dev`** mounts it on the Vite dev server itself (`/api/rt/*`, same
-  origin, zero setup).
-- **`npm run rt`** hosts it standalone on `http://127.0.0.1:8788` for the
-  **deployed site** (Vercel). Flip the Real time switch on the site and it
-  finds the local companion by itself (first time, Chrome may ask permission
-  for the page to reach local devices — allow it). The companion binds to
-  loopback only, so nothing is exposed to the network. Cross-origin calls are
-  only accepted from localhost and `*.vercel.app` (override with
-  `RT_ALLOW_ORIGIN=https://your.domain`, e.g. when the site moves to a custom
-  domain).
+- Run the installed **SCR Companion** executable (or `npm run rt` during development). Flip the Real time switch on the site (localhost or Vercel) and it finds the local companion by itself (first time, Chrome may ask permission for the page to reach local devices — allow it). The companion binds to loopback only, so nothing is exposed to the network. Cross-origin calls are only accepted from localhost and `*.vercel.app` (override with `RT_ALLOW_ORIGIN=https://your.domain`, e.g. when the site moves to a custom domain).
 
 **For players (no dev tools):** the standalone companion ships as a native single-binary executable (`companion/`, written in Go — zero Node.js, Python, or PowerShell dependencies) packaged for each OS, and the site's Real time banner links the right one for the visitor's OS:
 
@@ -126,37 +116,36 @@ dynamically and don't travel, so none is bundled unless you build with
 `COMPANION_NODE=/path/to/node` pointing at the official nodejs.org `linux-x64`
 binary.
 
-**Companion log** ([applog.mjs](scripts/realtime/applog.mjs)) — the companion
+**Companion log** ([applog.go](companion/internal/applog/applog.go)) — the companion
 writes what it does (log file picked up, status changes, sites connecting,
 update checks, errors) to `%LOCALAPPDATA%\SCR-Companion\companion.log` on
 Windows, `~/.local/state/scr-companion/companion.log` on Linux,
 `~/Library/Logs/SCR-Companion/companion.log` on macOS (`RT_APP_LOG`
 overrides). Each start keeps the previous run as `companion.old.log`.
 
-**Updates** ([updates.mjs](scripts/realtime/updates.mjs)) — the check reads
+**Updates** ([updates.go](companion/internal/updates/updates.go)) — the check reads
 the public GitHub releases list and picks the newest non-draft, non-prerelease
 tag `companion-v<version>`, compared with
-[`version.mjs`](scripts/realtime/version.mjs). `/api/rt/status` reports
+[`version.go`](companion/internal/version/version.go). `/api/rt/status` reports
 `version`, `summary`, `appLog` and `update`; the site shows a notice when the
 companion is outdated, or too old to report a version (before 2.0).
 
-**Releasing** — versions have two parts (`2.1`). With a clean `main` and `gh`
+**Releasing** — versions have two parts (`3.0`). With a clean `main` and `gh`
 signed in:
 
 ```bash
-npm run release                     # version.mjs's version if unreleased, else next minor
+npm run release                     # version.go's version if unreleased, else next minor
 npm run release -- 3.0              # a given version (or --major)
 npm run release -- --platforms linux --notes "Fixes the tray on GNOME"
 npm run release -- --dry-run        # build + show what it would do, change nothing
 ```
 
-It sets `COMPANION_VERSION` (in both `scripts/realtime/version.mjs` and `companion/internal/version/version.go`), runs the JS and Go tests, builds native packages (`SCR-Companion-v<version>-linux-x86_64.rpm`, `-linux-amd64.deb`, `-windows.exe`, plus `-windows-setup.exe` on Windows / GitHub Actions), commits, tags `companion-v<version>`, pushes, and publishes the release. Pushing a `companion-v*` tag also triggers `.github/workflows/release-companion.yml`, which builds all Linux and Windows installers natively and attaches them to the GitHub Release.
+It sets `Version` in `companion/internal/version/version.go`, runs the JS and Go tests, builds native packages (`SCR-Companion-v<version>-linux-x86_64.rpm`, `-linux-amd64.deb`, `-windows.exe`, plus `-windows-setup.exe` on Windows / GitHub Actions), commits, tags `companion-v<version>`, pushes, and publishes the release. Pushing a `companion-v*` tag also triggers `.github/workflows/release-companion.yml`, which builds all Linux and Windows installers natively and attaches them to the GitHub Release.
 
 ## Project layout
 
 - [`companion/`](companion/) — native Go companion executable (Roblox log tailer + parser + HTTP API + native Linux D-Bus & Windows Win32 trays + `.rpm`/`.deb`/Inno Setup packaging)
 - [`scripts/scrape.mjs`](scripts/scrape.mjs) — wiki scraper (MediaWiki API, parses the route list + each route's page)
-- [`scripts/realtime/`](scripts/realtime/) — JS real-time companion (used by `npm run dev` Vite dev middleware and JS unit tests)
 - [`src/data/routes.json`](src/data/routes.json) — bundled route snapshot (generated; date shown in the app footer)
 - [`src/lib/generator.ts`](src/lib/generator.ts) — shift-chaining logic
 - [`src/lib/shiftId.ts`](src/lib/shiftId.ts) — shift links + saved real-time progress
