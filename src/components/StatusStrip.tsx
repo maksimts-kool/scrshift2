@@ -449,10 +449,9 @@ export function StatusStrip({
     >
       <Box
         sx={{
-          maxWidth: 1720,
-          mx: "auto",
-          px: { xs: 1.5, sm: 2.5 },
-          py: 0.85,
+          width: "100%",
+          px: { xs: 1.5, sm: 2 },
+          py: 0.75,
           display: "flex",
           alignItems: "center",
           gap: 1.25,

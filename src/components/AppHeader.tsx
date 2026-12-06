@@ -82,12 +82,10 @@ export function AppHeader({
     >
       <Toolbar
         sx={{
-          minHeight: { xs: 54, sm: 58 },
-          px: { xs: 1.5, sm: 2.5 },
+          minHeight: { xs: 52, sm: 56 },
+          px: { xs: 1.5, sm: 2 },
           gap: 1.5,
-          maxWidth: 1720,
           width: "100%",
-          mx: "auto",
         }}
       >
         <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", minWidth: 0 }}>

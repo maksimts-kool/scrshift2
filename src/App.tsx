@@ -46,7 +46,7 @@ import { createAppTheme } from "./theme";
 import { AppHeader, type ThemePreference, type TrackingMode } from "./components/AppHeader";
 import { StatusStrip } from "./components/StatusStrip";
 import { ShiftBuilder } from "./components/ShiftBuilder";
-import { ShiftView } from "./components/ShiftView";
+import { ShiftView, type ShiftLayoutMode } from "./components/ShiftView";
 
 /**
  * The address bar mirrors the mode: /planner, /realtime, and once a shift is
@@ -137,9 +137,22 @@ export default function App() {
   /** opened a /realtime/<id> link that no longer makes a valid shift */
   const [badLink, setBadLink] = useState(boot.badLink);
 
-  // Dashboard layout controls: builder stays visible while choosing, and all legs stay visible in a grid
-  const [builderOpen, setBuilderOpen] = useState(true);
-  const [selectedLegIndex, setSelectedLegIndex] = useState(0);
+  // Dashboard layout controls: builder & grid while choosing; live leg promoted to main component when driving
+  const [builderOpen, setBuilderOpen] = useState(
+    () => !(boot.live && boot.live.legs.some((l) => l.status === "live" || l.status === "done")),
+  );
+  const [layoutMode, setLayoutMode] = useState<ShiftLayoutMode>(() =>
+    boot.live && boot.live.legs.some((l) => l.status === "live" || l.status === "done")
+      ? "live"
+      : "grid",
+  );
+  const [selectedLegIndex, setSelectedLegIndex] = useState(() => {
+    if (!boot.live) return 0;
+    const liveIdx = boot.live.legs.findIndex((l) => l.status === "live");
+    if (liveIdx >= 0) return liveIdx;
+    const nextIdx = boot.live.legs.findIndex((l) => l.status !== "done");
+    return nextIdx >= 0 ? nextIdx : 0;
+  });
   const [inspectorOpen, setInspectorOpen] = useState(false);
 
   const [tracking, setTracking] = useState<TrackingMode>(boot.tracking);
@@ -224,13 +237,14 @@ export default function App() {
     return () => clearInterval(iv);
   }, [realtime]);
 
-  // When live: automatically collapse the builder, open calling points, and follow the active leg
-  // (and advance to the next upcoming leg as soon as the current live leg finishes).
+  // When live: automatically collapse the builder, promote the live leg to the main component,
+  // and advance to the next upcoming leg as soon as the current live leg finishes.
   const prevLiveIdxRef = useRef(-1);
   useEffect(() => {
     const liveIdx = live ? live.legs.findIndex((l) => l.status === "live") : -1;
     if (liveIdx >= 0 && liveIdx !== prevLiveIdxRef.current) {
       setBuilderOpen(false);
+      setLayoutMode("live");
       setSelectedLegIndex(liveIdx);
       setInspectorOpen(true);
     } else if (liveIdx < 0 && prevLiveIdxRef.current >= 0 && live) {
@@ -318,6 +332,7 @@ export default function App() {
     setSelectedTrain(next?.train ?? null);
     setShift(next);
     setSelectedLegIndex(0);
+    setLayoutMode("grid");
     setBadLink(false);
     setLive(realtime && next ? initialLiveShift(next) : null);
   };
@@ -360,7 +375,8 @@ export default function App() {
             selectedLegIndex={selectedLegIndex}
             onFocusLeg={(idx) => {
               setSelectedLegIndex(idx);
-              setInspectorOpen(true);
+              if (realtime) setLayoutMode("live");
+              else setInspectorOpen(true);
             }}
           />
         </Box>
@@ -371,10 +387,8 @@ export default function App() {
           sx={{
             flexGrow: 1,
             width: "100%",
-            maxWidth: 1720,
-            mx: "auto",
-            px: { xs: 1.5, sm: 2.5 },
-            py: { xs: 2, sm: 2.5 },
+            px: { xs: 1.5, sm: 2 },
+            py: { xs: 1.5, sm: 2 },
           }}
         >
           {badLink && (
@@ -388,9 +402,9 @@ export default function App() {
               display: "grid",
               gridTemplateColumns: {
                 xs: "minmax(0, 1fr)",
-                md: showBuilder ? "320px minmax(0, 1fr)" : "minmax(0, 1fr)",
+                md: showBuilder ? "310px minmax(0, 1fr)" : "minmax(0, 1fr)",
               },
-              gap: 2.5,
+              gap: 1.75,
               alignItems: "start",
             }}
           >
@@ -435,6 +449,8 @@ export default function App() {
                   inspectorOpen={inspectorOpen}
                   onToggleInspector={setInspectorOpen}
                   builderOpen={showBuilder}
+                  layoutMode={layoutMode}
+                  onLayoutModeChange={setLayoutMode}
                 />
               ) : (
                 <Paper
